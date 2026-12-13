@@ -5,54 +5,14 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   BrainCircuit,
-  Sparkles,
-  GitBranch,
-  Target,
-  CalendarClock,
-  TrendingUp,
   ArrowRight,
   GraduationCap,
   Play,
+  CheckCircle2,
+  GitBranch,
+  CalendarClock,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
-
-const capabilities = [
-  {
-    step: '01',
-    title: 'Diagnose',
-    desc: 'Pinpoints exact misconceptions behind every wrong answer using confidence-weighted quizzes.',
-    icon: Target,
-    color: 'text-orange-400',
-  },
-  {
-    step: '02',
-    title: 'Trace',
-    desc: 'Walks your prerequisite concept graph backwards to uncover the earliest missing foundation.',
-    icon: GitBranch,
-    color: 'text-purple-400',
-  },
-  {
-    step: '03',
-    title: 'Explain',
-    desc: 'Delivers 9-part Gemini AI tutoring in English, Telugu, or Hindi grounded in your PDF notes.',
-    icon: Sparkles,
-    color: 'text-sky-400',
-  },
-  {
-    step: '04',
-    title: 'Plan',
-    desc: 'Builds a priority-ranked daily schedule with spaced repetition from your exam date & hours.',
-    icon: CalendarClock,
-    color: 'text-emerald-400',
-  },
-  {
-    step: '05',
-    title: 'Adapt',
-    desc: 'Updates Bayesian Knowledge Tracing mastery after every question and auto-adjusts future plans.',
-    icon: TrendingUp,
-    color: 'text-amber-400',
-  },
-];
 
 export default function HomePage() {
   const { demoLogin } = useAuth();
@@ -74,104 +34,156 @@ export default function HomePage() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col">
-      {/* Navbar */}
-      <header className="border-b border-slate-800/70 bg-[#060914]/80 backdrop-blur-md sticky top-0 z-30">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-orange-500 to-purple-600 flex items-center justify-center shadow-lg shadow-orange-500/20">
-              <BrainCircuit className="w-5 h-5 text-white" />
+    <div className="min-h-screen flex flex-col bg-[#09090b] text-zinc-100">
+      {/* Top Bar */}
+      <header className="border-b border-zinc-800/80 bg-[#09090b]/95 sticky top-0 z-30">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="w-7 h-7 rounded-md bg-orange-500 flex items-center justify-center">
+              <BrainCircuit className="w-4 h-4 text-white" />
             </div>
-            <div>
-              <span className="font-bold text-lg tracking-tight">MindForge AI</span>
-              <span className="hidden sm:inline-block ml-2 text-[11px] px-2 py-0.5 rounded-full bg-orange-500/15 text-orange-300 border border-orange-500/30">
-                HACKOVERFLOW 2K26 • StudySync
-              </span>
-            </div>
+            <span className="font-semibold text-base tracking-tight">MindForge</span>
+            <span className="hidden sm:inline-block text-xs text-zinc-500 ml-1">
+              / StudySync
+            </span>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
             <Link
               href="/login"
-              className="px-4 py-2 rounded-xl text-sm font-medium text-slate-300 hover:text-white hover:bg-slate-800/60 transition"
+              className="px-3.5 py-1.5 rounded-lg text-sm font-medium text-zinc-300 hover:text-white hover:bg-zinc-900 transition"
             >
-              Sign In
+              Sign in
             </Link>
             <Link
               href="/register"
-              className="btn-primary px-4 py-2 rounded-xl text-sm shadow-lg shadow-orange-500/20"
+              className="btn-primary px-3.5 py-1.5 rounded-lg text-sm flex items-center"
             >
-              Get Started
+              Get started
             </Link>
           </div>
         </div>
       </header>
 
-      {/* Hero */}
-      <main className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-16 w-full">
-        <div className="text-center max-w-4xl mx-auto space-y-6">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-purple-500/10 border border-purple-500/30 text-xs font-semibold text-purple-300">
-            <Sparkles className="w-3.5 h-3.5 text-orange-400" />
-            Inspired by Bloom&apos;s 2-Sigma Tutoring • Powered by Gemini &amp; Bayesian Knowledge Tracing
+      {/* Main Content */}
+      <main className="flex-1 max-w-6xl mx-auto px-4 sm:px-6 py-12 sm:py-20 w-full space-y-16">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+          {/* Left Copy */}
+          <div className="lg:col-span-7 space-y-5">
+            <div className="inline-flex items-center gap-2 text-xs font-medium text-zinc-400 border border-zinc-800 rounded-full px-3 py-1 bg-zinc-900/60">
+              <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />
+              HACKOVERFLOW 2K26 • Adaptive Tutoring System
+            </div>
+
+            <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-zinc-50 leading-[1.12]">
+              Others show what you got wrong.{' '}
+              <span className="text-orange-400">MindForge shows why, and what to study next.</span>
+            </h1>
+
+            <p className="text-base text-zinc-400 max-w-xl leading-relaxed">
+              Upload your syllabus, notes, or past papers. MindForge detects the exact misconception
+              behind your answer, traces it to missing prerequisite concepts, explains it in your
+              language, and adjusts your study schedule.
+            </p>
+
+            {error && (
+              <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs">
+                {error}
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <button
+                onClick={() => handleDemo('student')}
+                disabled={busyRole !== null}
+                className="btn-primary px-5 py-2.5 rounded-lg text-sm flex items-center gap-2"
+              >
+                <Play className="w-3.5 h-3.5 fill-current" />
+                {busyRole === 'student' ? 'Loading...' : 'Try Student Demo'}
+                <ArrowRight className="w-4 h-4" />
+              </button>
+
+              <button
+                onClick={() => handleDemo('teacher')}
+                disabled={busyRole !== null}
+                className="px-5 py-2.5 rounded-lg text-sm font-medium bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 flex items-center gap-2 transition cursor-pointer"
+              >
+                <GraduationCap className="w-4 h-4 text-zinc-400" />
+                {busyRole === 'teacher' ? 'Loading...' : 'Teacher Console'}
+              </button>
+            </div>
           </div>
 
-          <h1 className="text-4xl sm:text-6xl font-extrabold tracking-tight leading-[1.1]">
-            Others show what you got wrong.{' '}
-            <span className="gradient-text">MindForge AI shows why, and what to study next.</span>
-          </h1>
+          {/* Right: Concrete Example Card (looks like real product UI, not AI fluff) */}
+          <div className="lg:col-span-5">
+            <div className="glass-card p-5 space-y-4">
+              <div className="flex items-center justify-between text-xs text-zinc-400 border-b border-zinc-800 pb-3">
+                <span className="font-medium text-zinc-200">Live Diagnosis Example</span>
+                <span className="px-2 py-0.5 rounded bg-zinc-800 text-zinc-300">CS301 • Trees</span>
+              </div>
 
-          <p className="text-base sm:text-lg text-slate-400 max-w-2xl mx-auto leading-relaxed">
-            Upload your syllabus, notes, or past papers. MindForge AI detects misconceptions, traces
-            mistakes back to missing prerequisite concepts, explains in your language, and adapts your
-            daily study plan in real time.
-          </p>
+              <div className="space-y-2 text-xs">
+                <div className="text-zinc-400">Student answered <span className="text-rose-400 font-semibold">O(n)</span> for Binary Search:</div>
+                <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-200">
+                  Misconception: &ldquo;Confusing linear search with binary search.&rdquo;
+                </div>
+              </div>
 
-          {error && (
-            <div className="max-w-lg mx-auto p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs">
-              {error}
+              <div className="space-y-2 text-xs">
+                <div className="text-zinc-400">Prerequisite trace:</div>
+                <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
+                  <span className="px-2 py-1 rounded bg-zinc-800 text-zinc-300">Data Structures (84%)</span>
+                  <span className="text-zinc-600">→</span>
+                  <span className="px-2 py-1 rounded bg-rose-500/15 border border-rose-500/30 text-rose-300">
+                    Binary Trees (42% • Gap)
+                  </span>
+                  <span className="text-zinc-600">→</span>
+                  <span className="px-2 py-1 rounded bg-zinc-800 text-zinc-300">BST (31%)</span>
+                </div>
+              </div>
+
+              <div className="pt-2 border-t border-zinc-800 flex items-center justify-between text-xs text-zinc-400">
+                <span>BKT Mastery updated</span>
+                <span className="text-emerald-400 font-semibold">Plan adapted automatically</span>
+              </div>
             </div>
-          )}
-
-          {/* One-Click Hackathon Demo Buttons */}
-          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-            <button
-              onClick={() => handleDemo('student')}
-              disabled={busyRole !== null}
-              className="btn-primary px-6 py-3.5 rounded-xl text-sm flex items-center gap-2 shadow-xl shadow-orange-500/20"
-            >
-              <Play className="w-4 h-4 fill-current" />
-              {busyRole === 'student' ? 'Loading Demo...' : 'One-Click Student Demo'}
-              <ArrowRight className="w-4 h-4" />
-            </button>
-
-            <button
-              onClick={() => handleDemo('teacher')}
-              disabled={busyRole !== null}
-              className="px-6 py-3.5 rounded-xl text-sm font-semibold bg-slate-900/90 hover:bg-slate-800 border border-purple-500/40 text-purple-200 flex items-center gap-2 transition"
-            >
-              <GraduationCap className="w-4 h-4 text-purple-400" />
-              {busyRole === 'teacher' ? 'Loading Teacher...' : 'One-Click Teacher Demo'}
-            </button>
           </div>
         </div>
 
-        {/* 5 Core Capabilities */}
-        <div className="mt-16 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-          {capabilities.map((cap) => {
-            const Icon = cap.icon;
-            return (
-              <div key={cap.step} className="glass-card glass-card-hover p-5 flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-xs font-bold text-slate-500">{cap.step}</span>
-                    <Icon className={`w-5 h-5 ${cap.color}`} />
-                  </div>
-                  <h3 className="font-bold text-base text-slate-100 mb-1.5">{cap.title}</h3>
-                  <p className="text-xs text-slate-400 leading-relaxed">{cap.desc}</p>
-                </div>
-              </div>
-            );
-          })}
+        {/* 3-Column Workflow Strip */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 pt-6 border-t border-zinc-800/80">
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
+              <CheckCircle2 className="w-4 h-4 text-orange-400" />
+              Diagnose &amp; Trace
+            </div>
+            <p className="text-xs text-zinc-400 leading-relaxed">
+              Every wrong option maps to a specific misconception. We walk your prerequisite graph
+              backwards to find the earliest missing concept.
+            </p>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
+              <GitBranch className="w-4 h-4 text-purple-400" />
+              Explain in Your Language
+            </div>
+            <p className="text-xs text-zinc-400 leading-relaxed">
+              Get 9-part explanations grounded in your uploaded PDFs in English, Telugu, or Hindi,
+              cached for instant review.
+            </p>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
+              <CalendarClock className="w-4 h-4 text-emerald-400" />
+              Plan &amp; Adapt
+            </div>
+            <p className="text-xs text-zinc-400 leading-relaxed">
+              Bayesian Knowledge Tracing updates after every question and automatically reprioritizes
+              your daily study schedule.
+            </p>
+          </div>
         </div>
       </main>
     </div>
