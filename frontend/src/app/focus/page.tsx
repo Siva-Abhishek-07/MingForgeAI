@@ -8,6 +8,8 @@ import { apiFetch } from '@/lib/api';
 export default function FocusModePage() {
   const [studyMinutes, setStudyMinutes] = useState(25);
   const [breakMinutes, setBreakMinutes] = useState(5);
+  const [studyInput, setStudyInput] = useState('25');
+  const [breakInput, setBreakInput] = useState('5');
   const [mode, setMode] = useState<'study' | 'break'>('study');
   const [secondsLeft, setSecondsLeft] = useState(25 * 60);
   const [running, setRunning] = useState(false);
@@ -64,10 +66,38 @@ export default function FocusModePage() {
     return () => clearInterval(interval);
   }, [running, mode, studyMinutes, breakMinutes, sessionsToday, focusMinutesToday]);
 
+  function commitStudyInput() {
+    const parsed = parseInt(studyInput, 10);
+    const valid = Number.isNaN(parsed) ? 25 : Math.min(180, Math.max(1, parsed));
+    setStudyMinutes(valid);
+    setStudyInput(String(valid));
+    if (!running && mode === 'study') setSecondsLeft(valid * 60);
+    return valid;
+  }
+
+  function commitBreakInput() {
+    const parsed = parseInt(breakInput, 10);
+    const valid = Number.isNaN(parsed) ? 5 : Math.min(60, Math.max(1, parsed));
+    setBreakMinutes(valid);
+    setBreakInput(String(valid));
+    if (!running && mode === 'break') setSecondsLeft(valid * 60);
+    return valid;
+  }
+
+  function handleToggleRun() {
+    if (!running) {
+      if (mode === 'study') commitStudyInput();
+      else commitBreakInput();
+    }
+    setRunning(!running);
+  }
+
   function handleReset(targetMode: 'study' | 'break' = mode) {
     setRunning(false);
     setMode(targetMode);
-    setSecondsLeft((targetMode === 'study' ? studyMinutes : breakMinutes) * 60);
+    const s = commitStudyInput();
+    const b = commitBreakInput();
+    setSecondsLeft((targetMode === 'study' ? s : b) * 60);
   }
 
   async function handleCompleteTask() {
@@ -141,7 +171,7 @@ export default function FocusModePage() {
 
           <div className="flex flex-wrap items-center justify-center gap-3">
             <button
-              onClick={() => setRunning(!running)}
+              onClick={handleToggleRun}
               className="btn-primary px-6 py-2.5 rounded-xl text-sm flex items-center gap-2"
             >
               {running ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
@@ -159,32 +189,42 @@ export default function FocusModePage() {
           {/* Custom Durations */}
           <div className="pt-5 border-t border-slate-800/60 grid grid-cols-2 gap-4 max-w-sm mx-auto text-left">
             <div>
-              <label className="block text-[11px] text-slate-400 mb-1">Study (min)</label>
+              <label className="block text-[11px] text-slate-400 mb-1">Study (1–180 min)</label>
               <input
                 type="number"
-                min={5}
-                max={90}
-                value={studyMinutes}
+                min={1}
+                max={180}
+                value={studyInput}
                 onChange={(e) => {
-                  const v = Number(e.target.value) || 25;
-                  setStudyMinutes(v);
-                  if (!running && mode === 'study') setSecondsLeft(v * 60);
+                  const raw = e.target.value;
+                  setStudyInput(raw);
+                  const parsed = parseInt(raw, 10);
+                  if (!Number.isNaN(parsed) && parsed >= 1 && parsed <= 180) {
+                    setStudyMinutes(parsed);
+                    if (!running && mode === 'study') setSecondsLeft(parsed * 60);
+                  }
                 }}
+                onBlur={commitStudyInput}
                 className="w-full px-3 py-1.5 rounded-lg bg-slate-900/70 border border-slate-800 text-sm"
               />
             </div>
             <div>
-              <label className="block text-[11px] text-slate-400 mb-1">Break (min)</label>
+              <label className="block text-[11px] text-slate-400 mb-1">Break (1–60 min)</label>
               <input
                 type="number"
                 min={1}
-                max={30}
-                value={breakMinutes}
+                max={60}
+                value={breakInput}
                 onChange={(e) => {
-                  const v = Number(e.target.value) || 5;
-                  setBreakMinutes(v);
-                  if (!running && mode === 'break') setSecondsLeft(v * 60);
+                  const raw = e.target.value;
+                  setBreakInput(raw);
+                  const parsed = parseInt(raw, 10);
+                  if (!Number.isNaN(parsed) && parsed >= 1 && parsed <= 60) {
+                    setBreakMinutes(parsed);
+                    if (!running && mode === 'break') setSecondsLeft(parsed * 60);
+                  }
                 }}
+                onBlur={commitBreakInput}
                 className="w-full px-3 py-1.5 rounded-lg bg-slate-900/70 border border-slate-800 text-sm"
               />
             </div>
