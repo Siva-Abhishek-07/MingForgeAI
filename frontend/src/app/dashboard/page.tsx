@@ -86,12 +86,12 @@ export default function StudentDashboardPage() {
             {/* KPI Cards */}
             <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
               <div className="glass-card p-4">
-                <div className="flex items-center justify-between text-xs text-slate-400">
+                <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
                   <span>Overall Mastery</span>
-                  <TrendingUp className="w-4 h-4 text-orange-400" />
+                  <TrendingUp className="w-4 h-4 text-orange-500" />
                 </div>
-                <div className="text-2xl font-extrabold text-slate-100 mt-2">{data.overallMastery}%</div>
-                <div className="w-full h-1.5 bg-slate-800 rounded-full mt-2 overflow-hidden">
+                <div className="text-2xl font-extrabold text-[var(--text-primary)] mt-2 tabular-nums">{data.overallMastery}%</div>
+                <div className="w-full h-1.5 bg-[var(--bg-secondary)] rounded-full mt-2 overflow-hidden">
                   <div
                     className="h-full bg-gradient-to-r from-orange-500 to-purple-500"
                     style={{ width: `${data.overallMastery}%` }}
@@ -100,12 +100,12 @@ export default function StudentDashboardPage() {
               </div>
 
               <div className="glass-card p-4">
-                <div className="flex items-center justify-between text-xs text-slate-400">
+                <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
                   <span>Learning Progress</span>
-                  <BookOpen className="w-4 h-4 text-purple-400" />
+                  <BookOpen className="w-4 h-4 text-purple-500" />
                 </div>
-                <div className="text-2xl font-extrabold text-slate-100 mt-2">{data.overallProgress}%</div>
-                <p className="text-[11px] text-slate-400 mt-1">Curriculum completion</p>
+                <div className="text-2xl font-extrabold text-[var(--text-primary)] mt-2 tabular-nums">{data.overallProgress}%</div>
+                <p className="text-[11px] text-[var(--text-muted)] mt-1">Curriculum completion</p>
               </div>
 
               <div className="glass-card p-4">
@@ -153,9 +153,9 @@ export default function StudentDashboardPage() {
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   {data.recommendations.map((rec: any, i: number) => (
-                    <div key={i} className="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800 space-y-1">
-                      <div className="text-xs font-bold text-orange-300">{rec.title}</div>
-                      <p className="text-[11px] text-slate-400 leading-relaxed">{rec.detail}</p>
+                    <div key={i} className="p-3.5 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-subtle)] space-y-1">
+                      <div className="text-xs font-bold text-orange-500">{rec.title}</div>
+                      <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">{rec.detail}</p>
                     </div>
                   ))}
                 </div>
@@ -190,19 +190,19 @@ export default function StudentDashboardPage() {
             {/* 4 Recharts Analytics */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
               <div className="glass-card p-5">
-                <h3 className="font-bold text-sm text-slate-200 mb-3">Subject-Wise Mastery (%)</h3>
+                <h3 className="font-bold text-sm text-[var(--text-primary)] mb-3">Subject-Wise Mastery (%)</h3>
                 <SubjectMasteryChart data={data.charts.subjectMasteryChart} />
               </div>
               <div className="glass-card p-5">
-                <h3 className="font-bold text-sm text-slate-200 mb-3">Weekly Quiz Performance (%)</h3>
+                <h3 className="font-bold text-sm text-[var(--text-primary)] mb-3">Weekly Quiz Performance (%)</h3>
                 <WeeklyPerformanceChart data={data.charts.weeklyPerformanceChart} />
               </div>
               <div className="glass-card p-5">
-                <h3 className="font-bold text-sm text-slate-200 mb-3">Learning Progress Over Time</h3>
+                <h3 className="font-bold text-sm text-[var(--text-primary)] mb-3">Learning Progress Over Time</h3>
                 <LearningProgressChart data={data.charts.learningProgressChart} />
               </div>
               <div className="glass-card p-5">
-                <h3 className="font-bold text-sm text-slate-200 mb-3">Strong vs Weak Topics</h3>
+                <h3 className="font-bold text-sm text-[var(--text-primary)] mb-3">Strong vs Weak Topics</h3>
                 <StrongVsWeakChart data={data.charts.strongVsWeakChart} />
               </div>
             </div>

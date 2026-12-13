@@ -17,10 +17,10 @@ import {
 } from 'recharts';
 
 const tooltipStyle = {
-  backgroundColor: '#0b1020',
-  borderColor: 'rgba(148,163,184,0.2)',
+  backgroundColor: 'var(--bg-card)',
+  borderColor: 'var(--border-subtle)',
   borderRadius: '0.75rem',
-  color: '#f8fafc',
+  color: 'var(--text-primary)',
   fontSize: '12px',
 };
 
