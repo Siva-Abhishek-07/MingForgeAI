@@ -1,0 +1,48 @@
+const StudyPlan = require('../models/StudyPlan');
+const { generateOrAdaptStudyPlan } = require('../services/plannerService');
+
+async function generatePlan(req, res, next) {
+  try {
+    const reason = req.body?.reason || 'Manually regenerated personalized adaptive schedule';
+    const plan = await generateOrAdaptStudyPlan(req.user._id, reason);
+    res.json({ plan });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function getPlan(req, res, next) {
+  try {
+    let plan = await StudyPlan.findOne({ userId: req.user._id }).lean();
+    if (!plan) {
+      plan = await generateOrAdaptStudyPlan(req.user._id, 'Initial personalized schedule');
+    }
+    res.json({ plan });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function toggleTask(req, res, next) {
+  try {
+    const plan = await StudyPlan.findOne({ userId: req.user._id });
+    if (!plan) return res.status(404).json({ error: 'Study plan not found.' });
+
+    const task = plan.tasks.id(req.params.id);
+    if (!task) return res.status(404).json({ error: 'Task not found.' });
+
+    task.completed = typeof req.body.completed === 'boolean' ? req.body.completed : !task.completed;
+    task.completedAt = task.completed ? new Date() : undefined;
+    await plan.save();
+
+    res.json({ plan, updatedTask: task });
+  } catch (err) {
+    next(err);
+  }
+}
+
+module.exports = {
+  generatePlan,
+  getPlan,
+  toggleTask,
+};

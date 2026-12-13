@@ -1,0 +1,275 @@
+const QuizAttempt = require('../models/QuizAttempt');
+const Question = require('../models/Question');
+const Concept = require('../models/Concept');
+const Subject = require('../models/Subject');
+const StudyMaterial = require('../models/StudyMaterial');
+const StudentAnswer = require('../models/StudentAnswer');
+const TeacherApproval = require('../models/TeacherApproval');
+const { generateQuizQuestions } = require('../services/aiService');
+const { updateTopicMastery } = require('../services/bktService');
+const { recordMisconception } = require('../services/misconceptionService');
+const { tracePrerequisiteGap } = require('../services/prerequisiteService');
+const { generateOrAdaptStudyPlan } = require('../services/plannerService');
+
+async function generateQuiz(req, res, next) {
+  try {
+    const {
+      subjectId,
+      conceptId,
+      materialId,
+      difficulty = 'Intermediate',
+      mode = 'topic',
+      count = 4,
+    } = req.body;
+
+    let subject = subjectId ? await Subject.findById(subjectId) : await Subject.findOne({});
+    if (!subject) {
+      return res.status(400).json({ error: 'No subject found. Please upload study material or load demo data.' });
+    }
+
+    let concept = conceptId
+      ? await Concept.findById(conceptId)
+      : await Concept.findOne({ subjectId: subject._id }).sort({ level: -1 });
+
+    if (!concept) {
+      concept = await Concept.create({
+        subjectId: subject._id,
+        subjectName: subject.name,
+        name: `${subject.name} Core`,
+        slug: `${subject.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-core`,
+      });
+    }
+
+    // Gather relevant uploaded study material text
+    let materialText = '';
+    let selectedMaterial = null;
+    if (materialId) {
+      selectedMaterial = await StudyMaterial.findById(materialId).lean();
+      if (selectedMaterial) materialText = selectedMaterial.extractedText || '';
+    } else {
+      const mats = await StudyMaterial.find({ subjectId: subject._id }).limit(2).lean();
+      materialText = mats.map((m) => m.extractedText).join('\n\n');
+    }
+
+    let questions = [];
+    let generationSource = 'gemini';
+
+    const aiResult = await generateQuizQuestions({
+      subjectName: subject.name,
+      conceptName: concept.name,
+      materialText,
+      difficulty,
+      count: Math.min(8, Math.max(2, Number(count) || 4)),
+    });
+
+    if (aiResult.questions && aiResult.questions.length > 0) {
+      for (const q of aiResult.questions) {
+        if (!q.questionText || !Array.isArray(q.options) || q.options.length !== 4) continue;
+        const created = await Question.create({
+          subjectId: subject._id,
+          conceptId: concept._id,
+          conceptName: concept.name,
+          materialId: selectedMaterial?._id,
+          questionText: q.questionText,
+          options: q.options,
+          correctAnswer: q.correctAnswer,
+          explanation: q.explanation || 'Review the core concept definition.',
+          difficulty: q.difficulty || difficulty,
+          sourceCitation: q.sourceCitation || (selectedMaterial ? selectedMaterial.title : 'Standard curriculum'),
+        });
+        questions.push(created);
+      }
+    }
+
+    // Fallback to existing DB questions for this concept/subject if Gemini didn't produce questions
+    if (questions.length === 0) {
+      generationSource = 'material-fallback';
+      const query = mode === 'subject' ? { subjectId: subject._id } : { conceptId: concept._id };
+      questions = await Question.find(query).limit(Number(count) || 4);
+      if (questions.length === 0) {
+        questions = await Question.find({ subjectId: subject._id }).limit(Number(count) || 4);
+      }
+      if (questions.length === 0) {
+        questions = await Question.find({}).limit(Number(count) || 4);
+      }
+    }
+
+    if (questions.length === 0) {
+      return res.status(400).json({ error: 'No questions available for this topic yet.' });
+    }
+
+    const timeLimitSeconds = mode === 'timed' ? questions.length * 60 : 0;
+
+    const attempt = await QuizAttempt.create({
+      userId: req.user._id,
+      subjectId: subject._id,
+      subjectName: subject.name,
+      conceptId: concept._id,
+      topicName: mode === 'subject' ? `Full Subject: ${subject.name}` : concept.name,
+      mode,
+      difficulty,
+      timeLimitSeconds,
+      questionIds: questions.map((q) => q._id),
+      totalQuestions: questions.length,
+      generationSource,
+    });
+
+    res.status(201).json({
+      quiz: attempt,
+      questions,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function getQuizzes(req, res, next) {
+  try {
+    const quizzes = await QuizAttempt.find({ userId: req.user._id })
+      .sort({ createdAt: -1 })
+      .limit(20)
+      .lean();
+    res.json({ quizzes });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function getQuizById(req, res, next) {
+  try {
+    const quiz = await QuizAttempt.findById(req.params.id).populate('questionIds').lean();
+    if (!quiz) return res.status(404).json({ error: 'Quiz not found.' });
+    res.json({ quiz, questions: quiz.questionIds });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function submitAnswer(req, res, next) {
+  try {
+    const quiz = await QuizAttempt.findById(req.params.id);
+    if (!quiz) return res.status(404).json({ error: 'Quiz attempt not found.' });
+
+    const { questionId, selectedAnswer, confidenceLevel = 3, timeSpentSeconds = 0 } = req.body;
+    if (!questionId || !selectedAnswer) {
+      return res.status(400).json({ error: 'questionId and selectedAnswer are required.' });
+    }
+
+    const question = await Question.findById(questionId);
+    if (!question) return res.status(404).json({ error: 'Question not found.' });
+
+    const isCorrect = question.correctAnswer === selectedAnswer;
+    const chosenOption = question.options.find((o) => o.key === selectedAnswer);
+    const misconceptionLabel = isCorrect ? '' : chosenOption?.misconceptionLabel || 'Conceptual misunderstanding';
+
+    // 1. Update BKT Mastery
+    const bktResult = await updateTopicMastery({
+      userId: req.user._id,
+      subjectId: question.subjectId,
+      conceptId: question.conceptId,
+      isCorrect,
+      confidence: Number(confidenceLevel),
+    });
+
+    // 2. Save StudentAnswer
+    const answerRecord = await StudentAnswer.create({
+      userId: req.user._id,
+      quizAttemptId: quiz._id,
+      questionId: question._id,
+      conceptId: question.conceptId,
+      selectedAnswer,
+      correctAnswer: question.correctAnswer,
+      isCorrect,
+      confidenceLevel: Number(confidenceLevel),
+      misconceptionLabel,
+      masteryBefore: bktResult.masteryBefore,
+      masteryAfter: bktResult.masteryAfter,
+    });
+
+    // 3. Misconception detection & Prerequisite gap tracing if incorrect
+    let misconceptionRecord = null;
+    let prerequisiteTrace = null;
+
+    if (!isCorrect) {
+      misconceptionRecord = await recordMisconception({
+        userId: req.user._id,
+        subjectId: question.subjectId,
+        conceptId: question.conceptId,
+        conceptName: question.conceptName,
+        questionId: question._id,
+        selectedAnswer,
+        correctAnswer: question.correctAnswer,
+        misconceptionLabel,
+        confidenceLevel: Number(confidenceLevel),
+      });
+
+      prerequisiteTrace = await tracePrerequisiteGap(req.user._id, question.conceptId);
+
+      // Queue for teacher review if not already queued
+      const existingApproval = await TeacherApproval.findOne({
+        conceptName: question.conceptName,
+        proposedMisconception: misconceptionLabel,
+      });
+      if (!existingApproval) {
+        await TeacherApproval.create({
+          itemType: 'misconception_mapping',
+          subjectName: quiz.subjectName,
+          conceptName: question.conceptName,
+          questionText: question.questionText,
+          incorrectOption: `${selectedAnswer}. ${chosenOption?.text || ''}`,
+          proposedMisconception: misconceptionLabel,
+          status: 'pending',
+        });
+      }
+    }
+
+    // 4. Update QuizAttempt progress
+    quiz.answeredCount += 1;
+    if (isCorrect) quiz.correctCount += 1;
+    if (timeSpentSeconds) quiz.timeSpentSeconds = Number(timeSpentSeconds);
+    quiz.scorePercentage = Math.round((quiz.correctCount / Math.max(1, quiz.answeredCount)) * 100);
+
+    let adaptedPlan = null;
+    if (quiz.answeredCount >= quiz.totalQuestions) {
+      quiz.status = 'completed';
+      quiz.completedAt = new Date();
+      adaptedPlan = await generateOrAdaptStudyPlan(
+        req.user._id,
+        `Adapted after ${quiz.topicName} quiz (${quiz.scorePercentage}% score)`
+      );
+    }
+    await quiz.save();
+
+    res.json({
+      answer: answerRecord,
+      isCorrect,
+      correctAnswer: question.correctAnswer,
+      explanation: question.explanation,
+      misconceptionDetected: misconceptionRecord,
+      prerequisiteTrace,
+      masteryUpdate: {
+        conceptName: question.conceptName,
+        masteryBefore: bktResult.masteryBefore,
+        masteryAfter: bktResult.masteryAfter,
+        bktDetails: bktResult.bktDetails,
+      },
+      quizProgress: {
+        answeredCount: quiz.answeredCount,
+        totalQuestions: quiz.totalQuestions,
+        correctCount: quiz.correctCount,
+        scorePercentage: quiz.scorePercentage,
+        status: quiz.status,
+      },
+      planAdapted: Boolean(adaptedPlan),
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+module.exports = {
+  generateQuiz,
+  getQuizzes,
+  getQuizById,
+  submitAnswer,
+};

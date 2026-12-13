@@ -1,0 +1,236 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import { FileUp, FileText, Trash2, Sparkles, Tag, AlertCircle } from 'lucide-react';
+import { AppShell } from '@/components/AppShell';
+import { LoadingCard, ErrorBanner, EmptyState } from '@/components/StatusStates';
+import { apiFetch } from '@/lib/api';
+
+export default function MaterialsPage() {
+  const [materials, setMaterials] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState('');
+  const [uploadMsg, setUploadMsg] = useState('');
+
+  const [title, setTitle] = useState('');
+  const [subjectName, setSubjectName] = useState('Data Structures & Algorithms');
+  const [materialType, setMaterialType] = useState<'syllabus' | 'notes' | 'previous_paper'>('notes');
+  const [file, setFile] = useState<File | null>(null);
+
+  async function loadMaterials() {
+    try {
+      setError('');
+      setLoading(true);
+      const res = await apiFetch<{ materials: any[] }>('/materials');
+      setMaterials(res.materials || []);
+    } catch (err: any) {
+      setError(err.message || 'Failed to load study materials');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    loadMaterials();
+  }, []);
+
+  async function handleUpload(e: React.FormEvent) {
+    e.preventDefault();
+    if (!file) {
+      setError('Please select a PDF file to upload.');
+      return;
+    }
+    try {
+      setError('');
+      setUploadMsg('');
+      setUploading(true);
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('title', title || file.name.replace(/\.pdf$/i, ''));
+      formData.append('subjectName', subjectName);
+      formData.append('materialType', materialType);
+
+      await apiFetch('/materials/upload', {
+        method: 'POST',
+        body: formData,
+      });
+
+      setUploadMsg('PDF uploaded, text extracted, and topics indexed successfully!');
+      setTitle('');
+      setFile(null);
+      await loadMaterials();
+    } catch (err: any) {
+      setError(err.message || 'Upload failed');
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function handleDelete(id: string) {
+    try {
+      await apiFetch(`/materials/${id}`, { method: 'DELETE' });
+      setMaterials((prev) => prev.filter((m) => m._id !== id));
+    } catch (err: any) {
+      setError(err.message || 'Delete failed');
+    }
+  }
+
+  return (
+    <AppShell requiredRole="student">
+      <div className="space-y-6">
+        <div>
+          <h1 className="text-2xl font-extrabold tracking-tight">Study Material Upload &amp; AI Indexing</h1>
+          <p className="text-sm text-slate-400 mt-1">
+            Upload your PDF syllabus, lecture notes, or previous exam papers. Gemini extracts topics and
+            high-yield exam patterns to ground your quizzes and explanations.
+          </p>
+        </div>
+
+        {error && <ErrorBanner message={error} />}
+        {uploadMsg && (
+          <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-medium">
+            {uploadMsg}
+          </div>
+        )}
+
+        {/* Upload Form */}
+        <form onSubmit={handleUpload} className="glass-card p-6 space-y-4">
+          <div className="flex items-center gap-2 text-sm font-bold text-slate-100">
+            <FileUp className="w-4 h-4 text-orange-400" />
+            Upload New PDF Study Material (Max 10 MB)
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1">Material Title</label>
+              <input
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="e.g., Unit 3 Trees & BST Notes"
+                className="w-full px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-sm text-slate-100 focus:outline-none focus:border-orange-500"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1">Subject</label>
+              <input
+                required
+                value={subjectName}
+                onChange={(e) => setSubjectName(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-sm text-slate-100 focus:outline-none focus:border-orange-500"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1">Document Type</label>
+              <select
+                value={materialType}
+                onChange={(e) => setMaterialType(e.target.value as any)}
+                className="w-full px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-sm text-slate-100 focus:outline-none focus:border-orange-500"
+              >
+                <option value="syllabus">PDF Syllabus</option>
+                <option value="notes">PDF Notes</option>
+                <option value="previous_paper">Previous Exam Question Paper</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
+            <input
+              type="file"
+              accept=".pdf,application/pdf"
+              onChange={(e) => setFile(e.target.files?.[0] || null)}
+              className="text-xs text-slate-300 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-slate-800 file:text-orange-300 hover:file:bg-slate-700"
+            />
+            <button
+              type="submit"
+              disabled={uploading}
+              className="btn-primary px-5 py-2.5 rounded-xl text-xs flex items-center justify-center gap-2"
+            >
+              <Sparkles className="w-4 h-4" />
+              {uploading ? 'Extracting & Analyzing...' : 'Upload & Extract Concepts'}
+            </button>
+          </div>
+        </form>
+
+        {/* Material List */}
+        {loading && <LoadingCard message="Loading study materials..." />}
+        {!loading && materials.length === 0 && (
+          <EmptyState
+            title="No study materials yet"
+            description="Upload a PDF syllabus, lecture notes, or previous question paper to start."
+          />
+        )}
+
+        {!loading && materials.length > 0 && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            {materials.map((mat) => (
+              <div key={mat._id} className="glass-card p-5 space-y-3.5">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-purple-500/15 border border-purple-500/30 flex items-center justify-center text-purple-300 shrink-0">
+                      <FileText className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="font-bold text-sm text-slate-100">{mat.title}</h3>
+                      <div className="text-xs text-slate-400 mt-0.5">
+                        {mat.subjectName} • <span className="capitalize">{mat.materialType.replace('_', ' ')}</span>
+                        {mat.isDemo && (
+                          <span className="ml-2 px-1.5 py-0.5 rounded bg-orange-500/15 text-orange-300 text-[10px]">
+                            Sample Data
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => handleDelete(mat._id)}
+                    className="p-2 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition"
+                    title="Delete material"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {/* Extracted Topics */}
+                <div>
+                  <div className="text-[11px] font-semibold text-slate-400 mb-1.5 flex items-center gap-1">
+                    <Tag className="w-3 h-3 text-orange-400" /> Extracted Concepts
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(mat.extractedTopics || []).map((t: string, i: number) => (
+                      <span
+                        key={i}
+                        className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-[11px] text-slate-200"
+                      >
+                        {t}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Important / Recurring Topics */}
+                {mat.importantTopics && mat.importantTopics.length > 0 && (
+                  <div className="p-3 rounded-xl bg-orange-500/5 border border-orange-500/20 space-y-1.5">
+                    <div className="text-[11px] font-semibold text-orange-300 flex items-center gap-1">
+                      <AlertCircle className="w-3 h-3" /> High-Yield / Recurring Exam Topics
+                    </div>
+                    {mat.importantTopics.map((imp: any, idx: number) => (
+                      <div key={idx} className="text-[11px] text-slate-300 flex items-center justify-between">
+                        <span>{imp.topic}</span>
+                        <span className="text-orange-300 font-semibold">
+                          Weight {Math.round((imp.examWeight || 0.8) * 100)}%
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </AppShell>
+  );
+}
