@@ -80,11 +80,15 @@ export default function RegisterPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1">Password (min 6 chars)</label>
+            <label className="block text-xs font-medium text-slate-300 mb-1">
+              Password (min 8 chars, include a letter &amp; number)
+            </label>
             <input
               type="password"
               required
-              minLength={6}
+              minLength={8}
+              pattern="(?=.*[A-Za-z])(?=.*\d).{8,}"
+              title="At least 8 characters with at least one letter and one number"
               value={form.password}
               onChange={(e) => setForm({ ...form, password: e.target.value })}
               className="w-full px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-sm text-slate-100 focus:outline-none focus:border-orange-500"
@@ -105,6 +109,7 @@ export default function RegisterPage() {
               <label className="block text-xs font-medium text-slate-300 mb-1">Target Exam Date</label>
               <input
                 type="date"
+                min={new Date().toISOString().split('T')[0]}
                 value={form.examDate}
                 onChange={(e) => setForm({ ...form, examDate: e.target.value })}
                 className="w-full px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-sm text-slate-100 focus:outline-none focus:border-orange-500"
