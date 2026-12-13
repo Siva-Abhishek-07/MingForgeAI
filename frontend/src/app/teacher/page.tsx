@@ -11,9 +11,11 @@ import {
 } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { LoadingCard, ErrorBanner } from '@/components/StatusStates';
+import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/lib/api';
 
 export default function TeacherDashboardPage() {
+  const { user } = useAuth();
   const [students, setStudents] = useState<any[]>([]);
   const [analytics, setAnalytics] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -38,8 +40,10 @@ export default function TeacherDashboardPage() {
   }
 
   useEffect(() => {
-    loadTeacherData();
-  }, []);
+    if (user?.role === 'teacher') {
+      loadTeacherData();
+    }
+  }, [user?.role]);
 
   async function handleReview(id: string, status: 'approved' | 'corrected' | 'rejected') {
     try {
