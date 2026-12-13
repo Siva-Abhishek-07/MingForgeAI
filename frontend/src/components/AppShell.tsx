@@ -16,6 +16,11 @@ import {
   X,
   Flame,
   ShieldCheck,
+  Timer,
+  Layers,
+  MessageSquare,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 
@@ -23,6 +28,9 @@ const studentNav = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/materials', label: 'Study Materials', icon: FileUp },
   { href: '/quiz', label: 'AI Quiz & Diagnosis', icon: Sparkles },
+  { href: '/focus', label: 'Focus Mode', icon: Timer },
+  { href: '/flashcards', label: 'Revision Cards', icon: Layers },
+  { href: '/assistant', label: 'AI Study Assistant', icon: MessageSquare },
   { href: '/knowledge-graph', label: 'Prerequisite Graph', icon: GitBranch },
   { href: '/planner', label: 'Adaptive Planner', icon: CalendarClock },
 ];
@@ -42,6 +50,22 @@ export function AppShell({
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+
+  useEffect(() => {
+    const saved = typeof window !== 'undefined' ? localStorage.getItem('mindforge_theme') : null;
+    if (saved === 'light' || saved === 'dark') {
+      setTheme(saved);
+      document.documentElement.classList.toggle('dark', saved === 'dark');
+    }
+  }, []);
+
+  function toggleTheme() {
+    const next = theme === 'dark' ? 'light' : 'dark';
+    setTheme(next);
+    localStorage.setItem('mindforge_theme', next);
+    document.documentElement.classList.toggle('dark', next === 'dark');
+  }
 
   useEffect(() => {
     if (!loading && !user) {
@@ -158,6 +182,14 @@ export function AppShell({
               {user.role}
             </div>
           </div>
+
+          <button
+            onClick={toggleTheme}
+            className="w-full flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-white bg-slate-800/60 hover:bg-slate-700/60 border border-slate-700/60 transition cursor-pointer"
+          >
+            {theme === 'dark' ? <Sun className="w-3.5 h-3.5 text-orange-400" /> : <Moon className="w-3.5 h-3.5 text-purple-400" />}
+            {theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+          </button>
 
           <button
             onClick={handleLogout}

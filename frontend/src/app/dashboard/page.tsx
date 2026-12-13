@@ -57,10 +57,13 @@ export default function StudentDashboardPage() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-                  Welcome back, <span className="gradient-text">{data.welcomeName}</span>
+                  Welcome back, <span className="gradient-text">{data.welcomeName}</span>!
                 </h1>
                 <p className="text-sm text-slate-400 mt-1">
-                  Others show what you got wrong. MindForge AI shows why, and what to study next.
+                  Ready to make today&apos;s learning count?{' '}
+                  {data.overallMastery >= 70
+                    ? "You're building strong momentum across your subjects."
+                    : "You're making progress! Let's focus on strengthening your core foundations."}
                 </p>
               </div>
               <div className="flex items-center gap-2.5">

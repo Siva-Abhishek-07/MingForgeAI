@@ -1,9 +1,22 @@
 @import "tailwindcss";
 
 :root {
+  --bg-primary: #fafaf9;
+  --bg-secondary: #f4f4f5;
+  --bg-card: #ffffff;
+  --text-primary: #18181b;
+  --text-secondary: #52525b;
+  --border-subtle: rgba(24, 24, 27, 0.1);
+  --accent-orange: #f97316;
+  --accent-purple: #9333ea;
+}
+
+html.dark {
   --bg-primary: #09090b;
   --bg-secondary: #111114;
   --bg-card: #121216;
+  --text-primary: #f4f4f5;
+  --text-secondary: #a1a1aa;
   --border-subtle: rgba(255, 255, 255, 0.08);
   --accent-orange: #f97316;
   --accent-purple: #a855f7;
@@ -11,9 +24,10 @@
 
 body {
   background-color: var(--bg-primary);
-  color: #f4f4f5;
+  color: var(--text-primary);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   min-height: 100vh;
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
 .glass-card {
@@ -27,12 +41,11 @@ body {
 }
 
 .glass-card-hover:hover {
-  border-color: rgba(255, 255, 255, 0.18);
-  background: #16161b;
+  border-color: rgba(249, 115, 22, 0.35);
 }
 
 .gradient-text {
-  color: #fb923c;
+  color: #f97316;
 }
 
 .btn-primary {
@@ -60,7 +73,8 @@ body {
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
-select:focus-visible {
+select:focus-visible,
+textarea:focus-visible {
   outline: 2px solid #f97316;
   outline-offset: 2px;
 }
@@ -77,12 +91,9 @@ select:focus-visible {
   height: 7px;
 }
 ::-webkit-scrollbar-track {
-  background: #09090b;
+  background: var(--bg-primary);
 }
 ::-webkit-scrollbar-thumb {
-  background: #27272a;
+  background: #52525b;
   border-radius: 999px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #3f3f46;
 }

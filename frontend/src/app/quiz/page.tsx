@@ -443,7 +443,9 @@ export default function QuizPage() {
                     )}
                     <div>
                       <h3 className="font-bold text-base text-slate-100">
-                        {feedback.isCorrect ? 'Correct Answer!' : 'Misconception Detected'}
+                        {feedback.isCorrect
+                          ? 'Great job! Correct Answer!'
+                          : "That's okay! Let's understand where the confusion started."}
                       </h3>
                       {!feedback.isCorrect && feedback.misconceptionDetected && (
                         <p className="text-sm text-rose-300 font-semibold mt-0.5 flex items-center gap-1.5">
@@ -468,6 +470,19 @@ export default function QuizPage() {
                         <span className="text-orange-400">{feedback.masteryUpdate.masteryAfter}%</span>
                       </div>
                     </div>
+                    {!feedback.isCorrect && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFeedback(null);
+                          setExplanation(null);
+                          setSelectedOption('');
+                        }}
+                        className="ml-2 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 cursor-pointer"
+                      >
+                        Retry
+                      </button>
+                    )}
                   </div>
                 </div>
 
