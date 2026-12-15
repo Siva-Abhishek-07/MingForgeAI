@@ -3,6 +3,7 @@ const Subject = require('../models/Subject');
 const Concept = require('../models/Concept');
 const { extractTextFromPdfBuffer } = require('../services/pdfService');
 const { extractTopicsFromMaterial } = require('../services/aiService');
+const { recordStudyActivity, extractTimezoneOffset } = require('../services/streakService');
 
 async function uploadMaterial(req, res, next) {
   try {
@@ -68,6 +69,8 @@ async function uploadMaterial(req, res, next) {
       importantTopics: aiExtracted.importantTopics,
       aiExtractionSource: aiExtracted.source,
     });
+
+    await recordStudyActivity(req.user._id, extractTimezoneOffset(req)).catch(() => null);
 
     res.status(201).json({ material });
   } catch (err) {

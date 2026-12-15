@@ -1,5 +1,6 @@
 const StudyPlan = require('../models/StudyPlan');
 const { generateOrAdaptStudyPlan } = require('../services/plannerService');
+const { recordStudyActivity, extractTimezoneOffset } = require('../services/streakService');
 
 async function generatePlan(req, res, next) {
   try {
@@ -34,6 +35,10 @@ async function toggleTask(req, res, next) {
     task.completed = typeof req.body.completed === 'boolean' ? req.body.completed : !task.completed;
     task.completedAt = task.completed ? new Date() : undefined;
     await plan.save();
+
+    if (task.completed) {
+      await recordStudyActivity(req.user._id, extractTimezoneOffset(req)).catch(() => null);
+    }
 
     res.json({ plan, updatedTask: task });
   } catch (err) {

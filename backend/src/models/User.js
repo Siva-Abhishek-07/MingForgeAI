@@ -12,6 +12,7 @@ const userSchema = new mongoose.Schema(
     preferredLanguage: { type: String, enum: ['English', 'Telugu', 'Hindi'], default: 'English' },
     studyStreak: { type: Number, default: 1 },
     lastActiveDate: { type: Date, default: Date.now },
+    lastActiveLocalDate: { type: String, default: '' },
     isDemo: { type: Boolean, default: false },
   },
   { timestamps: true }

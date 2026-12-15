@@ -26,6 +26,9 @@ export async function apiFetch<T = any>(
   if (token) {
     headers['Authorization'] = `Bearer ${token}`;
   }
+  if (typeof window !== 'undefined') {
+    headers['X-Timezone-Offset'] = String(-new Date().getTimezoneOffset());
+  }
 
   const res = await fetch(`${API_BASE}${path}`, {
     ...options,

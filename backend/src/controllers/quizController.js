@@ -10,6 +10,7 @@ const { updateTopicMastery } = require('../services/bktService');
 const { recordMisconception } = require('../services/misconceptionService');
 const { tracePrerequisiteGap } = require('../services/prerequisiteService');
 const { generateOrAdaptStudyPlan } = require('../services/plannerService');
+const { recordStudyActivity, extractTimezoneOffset } = require('../services/streakService');
 
 async function generateQuiz(req, res, next) {
   try {
@@ -239,6 +240,9 @@ async function submitAnswer(req, res, next) {
       );
     }
     await quiz.save();
+
+    // Update daily study streak for meaningful quiz activity
+    const streakResult = await recordStudyActivity(req.user._id, extractTimezoneOffset(req)).catch(() => null);
 
     res.json({
       answer: answerRecord,
