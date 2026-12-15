@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { BrainCircuit, LogIn, Play, GraduationCap } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { PasswordInput } from '@/components/PasswordInput';
 
 export default function LoginPage() {
   const { login, demoLogin } = useAuth();
@@ -75,8 +76,7 @@ export default function LoginPage() {
 
           <div>
             <label className="block text-xs font-medium text-slate-300 mb-1.5">Password</label>
-            <input
-              type="password"
+            <PasswordInput
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}

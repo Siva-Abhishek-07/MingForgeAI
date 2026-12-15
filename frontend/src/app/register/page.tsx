@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { BrainCircuit, Mail, ShieldCheck, ArrowLeft, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/lib/api';
+import { PasswordInput } from '@/components/PasswordInput';
 
 export default function RegisterPage() {
   const { refreshUser } = useAuth();
@@ -204,8 +205,7 @@ export default function RegisterPage() {
                 <label className="block text-xs font-medium text-slate-300 mb-1">
                   Password (8+ chars, letter &amp; number)
                 </label>
-                <input
-                  type="password"
+                <PasswordInput
                   required
                   minLength={8}
                   pattern="(?=.*[A-Za-z])(?=.*\d).{8,}"
@@ -216,8 +216,7 @@ export default function RegisterPage() {
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-300 mb-1">Confirm Password</label>
-                <input
-                  type="password"
+                <PasswordInput
                   required
                   minLength={8}
                   value={form.confirmPassword}
