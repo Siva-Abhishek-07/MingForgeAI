@@ -28,8 +28,15 @@ export default function QuizPage() {
   const [materialId, setMaterialId] = useState('');
   const [difficulty, setDifficulty] = useState<'Beginner' | 'Intermediate' | 'Advanced'>('Intermediate');
   const [mode, setMode] = useState<'topic' | 'subject' | 'timed'>('topic');
+  const [quizType, setQuizType] = useState<'practice' | 'assessment'>('practice');
   const [countPreset, setCountPreset] = useState<'5' | '10' | '15' | '20' | 'custom'>('10');
   const [customCount, setCustomCount] = useState<string>('10');
+
+  // Assessment Mode state (stores answers until final submission)
+  const [assessmentAnswers, setAssessmentAnswers] = useState<Record<string, { selectedAnswer: string; confidenceLevel: number }>>({});
+  const [assessmentResults, setAssessmentResults] = useState<any[] | null>(null);
+  const [confidenceAnalytics, setConfidenceAnalytics] = useState<any[]>([]);
+  const [learningInsights, setLearningInsights] = useState<any[]>([]);
 
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState('');
@@ -103,6 +110,8 @@ export default function QuizPage() {
       setGenerating(true);
       setFeedback(null);
       setExplanation(null);
+      setAssessmentAnswers({});
+      setAssessmentResults(null);
       setSelectedOption('');
       setCurrentIdx(0);
 
@@ -114,6 +123,7 @@ export default function QuizPage() {
           materialId: materialId || undefined,
           difficulty,
           mode,
+          quizType,
           count: finalCount,
         }),
       });
@@ -187,6 +197,46 @@ export default function QuizPage() {
       }
     } catch (err: any) {
       setError(err.message || 'Failed to submit answer');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleSubmitAssessment() {
+    const answeredCount = Object.keys(assessmentAnswers).length;
+    const unanswered = questions.length - answeredCount;
+    const msg =
+      unanswered > 0
+        ? `You have ${unanswered} unanswered question(s). Submit assessment now?`
+        : 'Submit your assessment for grading?';
+    if (!window.confirm(msg)) return;
+
+    try {
+      setError('');
+      setSubmitting(true);
+      const payload = Object.entries(assessmentAnswers).map(([questionId, val]) => ({
+        questionId,
+        selectedAnswer: val.selectedAnswer,
+        confidenceLevel: val.confidenceLevel,
+      }));
+      const res = await apiFetch<{
+        quizProgress: any;
+        confidenceAnalytics?: any[];
+        learningInsights?: any[];
+        results: any[];
+      }>(
+        `/quizzes/${quiz._id}/submit-assessment`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ answers: payload }),
+        }
+      );
+      setQuiz((prev: any) => ({ ...prev, ...res.quizProgress }));
+      setConfidenceAnalytics(res.confidenceAnalytics || []);
+      setLearningInsights(res.learningInsights || []);
+      setAssessmentResults(res.results || []);
+    } catch (err: any) {
+      setError(err.message || 'Failed to submit assessment');
     } finally {
       setSubmitting(false);
     }
@@ -316,11 +366,44 @@ export default function QuizPage() {
               </div>
             </div>
 
-            {/* Row 3: Single Number of Questions Selector */}
-            <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                Number of Questions ({countPreset === 'custom' ? customCount || '—' : countPreset})
-              </label>
+            {/* Row 3: Quiz Experience Mode + Number of Questions */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Learning Mode
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setQuizType('practice')}
+                    className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+                      quizType === 'practice'
+                        ? 'bg-orange-500/20 border-orange-500 text-orange-300'
+                        : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    <div className="text-xs font-bold">Practice Mode</div>
+                    <div className="text-[11px] opacity-80 mt-0.5">Instant feedback &amp; AI explanations</div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setQuizType('assessment')}
+                    className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+                      quizType === 'assessment'
+                        ? 'bg-purple-500/20 border-purple-500 text-purple-300'
+                        : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    <div className="text-xs font-bold">Assessment Mode</div>
+                    <div className="text-[11px] opacity-80 mt-0.5">No hints until final submission</div>
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Number of Questions ({countPreset === 'custom' ? customCount || '—' : countPreset})
+                </label>
               <div className="flex flex-wrap gap-2">
                 {(['5', '10', '15', '20', 'custom'] as const).map((opt) => (
                   <button
@@ -349,6 +432,7 @@ export default function QuizPage() {
                   className="mt-2 w-40 px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-sm text-slate-100"
                 />
               )}
+              </div>
             </div>
 
             <button
@@ -364,8 +448,90 @@ export default function QuizPage() {
 
         {generating && <LoadingCard message="Generating misconception-mapped questions from your materials..." />}
 
+        {/* Assessment Results View */}
+        {assessmentResults && (
+          <div className="glass-card p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+              <div>
+                <h3 className="text-lg font-bold text-emerald-400">
+                  Assessment Complete — Score: {quiz?.scorePercentage}%
+                </h3>
+                <p className="text-xs text-slate-400">
+                  {quiz?.correctCount} correct • {quiz?.incorrectCount ?? 0} incorrect • {quiz?.unansweredCount ?? 0} unanswered ({quiz?.answeredCount}/{quiz?.totalQuestions} attempted)
+                </p>
+              </div>
+              <button
+                onClick={() => {
+                  setQuiz(null);
+                  setQuestions([]);
+                  setAssessmentResults(null);
+                  setConfidenceAnalytics([]);
+                  setLearningInsights([]);
+                }}
+                className="btn-primary px-4 py-2 rounded-xl text-xs"
+              >
+                Start New Quiz
+              </button>
+            </div>
+
+            {confidenceAnalytics.length > 0 && (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border border-slate-800 rounded-xl overflow-hidden">
+                  <thead className="bg-slate-900/80 text-slate-400">
+                    <tr>
+                      <th className="p-2.5">Confidence Level</th>
+                      <th className="p-2.5">Correct Answers</th>
+                      <th className="p-2.5">Total Answers</th>
+                      <th className="p-2.5">Accuracy %</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800">
+                    {confidenceAnalytics.map((row) => (
+                      <tr key={row.level}>
+                        <td className="p-2.5 font-semibold text-slate-200">{row.label}</td>
+                        <td className="p-2.5 text-emerald-400">{row.correctAnswers}</td>
+                        <td className="p-2.5 text-slate-300">{row.totalAnswers}</td>
+                        <td className="p-2.5 font-bold text-orange-400">{row.accuracyPercentage}%</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {learningInsights.length > 0 && (
+              <div className="space-y-1.5">
+                <div className="text-xs font-semibold text-slate-300">Intelligent Learning Insights</div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {learningInsights.slice(0, 6).map((ins, idx) => (
+                    <div key={idx} className="p-2.5 rounded-lg bg-slate-900/60 border border-slate-800 text-[11px] text-slate-300">
+                      {ins.message}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div className="space-y-3">
+              {assessmentResults.map((r, i) => (
+                <div key={r.questionId} className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 space-y-1.5 text-xs">
+                  <div className="font-semibold text-slate-100">
+                    Q{i + 1}. {r.questionText}
+                  </div>
+                  <div className="flex flex-wrap gap-3">
+                    <span className={r.isCorrect ? 'text-emerald-400 font-semibold' : 'text-rose-400 font-semibold'}>
+                      {r.unanswered ? 'Unanswered' : `Your Answer: ${r.selectedAnswer}`}
+                    </span>
+                    <span className="text-emerald-400 font-semibold">Correct: {r.correctAnswer}</span>
+                  </div>
+                  <p className="text-slate-400">{r.explanation}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Active Quiz Question */}
-        {quiz && currentQuestion && (
+        {quiz && currentQuestion && !assessmentResults && (
           <div className="space-y-5">
             {/* Progress Header */}
             <div className="glass-card p-4 flex flex-wrap items-center justify-between gap-3">
@@ -443,13 +609,12 @@ export default function QuizPage() {
                     </span>
                     <span className="text-xs text-purple-300 font-bold">Level {confidence} / 5</span>
                   </div>
-                  <div className="grid grid-cols-5 gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {[
-                      { val: 1, label: '1 • Guessing' },
-                      { val: 2, label: '2 • Unsure' },
-                      { val: 3, label: '3 • Moderate' },
-                      { val: 4, label: '4 • Confident' },
-                      { val: 5, label: '5 • Certain' },
+                      { val: 4, label: 'Very Confident' },
+                      { val: 3, label: 'Somewhat Confident' },
+                      { val: 2, label: 'Not Sure' },
+                      { val: 1, label: 'Guessing' },
                     ].map((c) => (
                       <button
                         key={c.val}
@@ -467,12 +632,68 @@ export default function QuizPage() {
                   </div>
 
                   <button
-                    onClick={handleSubmitAnswer}
+                    onClick={() => {
+                      if (quiz.quizType === 'assessment') {
+                        setAssessmentAnswers((prev) => ({
+                          ...prev,
+                          [currentQuestion._id]: { selectedAnswer: selectedOption, confidenceLevel: confidence },
+                        }));
+                      } else {
+                        handleSubmitAnswer();
+                      }
+                    }}
                     disabled={submitting || !selectedOption}
                     className="btn-primary w-full sm:w-auto px-6 py-2.5 rounded-xl text-sm mt-2"
                   >
-                    {submitting ? 'Diagnosing Answer...' : 'Submit Answer & Confidence'}
+                    {quiz.quizType === 'assessment'
+                      ? 'Save Answer'
+                      : submitting
+                      ? 'Diagnosing Answer...'
+                      : 'Submit Answer & Confidence'}
                   </button>
+
+                  {quiz.quizType === 'assessment' && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-800/70">
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={currentIdx === 0}
+                          onClick={() => {
+                            const prevQ = questions[currentIdx - 1];
+                            setCurrentIdx((i) => i - 1);
+                            setSelectedOption(assessmentAnswers[prevQ._id]?.selectedAnswer || '');
+                            setConfidence(assessmentAnswers[prevQ._id]?.confidenceLevel || 3);
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-slate-800 text-xs disabled:opacity-40 cursor-pointer"
+                        >
+                          Previous
+                        </button>
+                        <button
+                          type="button"
+                          disabled={currentIdx === questions.length - 1}
+                          onClick={() => {
+                            const nextQ = questions[currentIdx + 1];
+                            setCurrentIdx((i) => i + 1);
+                            setSelectedOption(assessmentAnswers[nextQ._id]?.selectedAnswer || '');
+                            setConfidence(assessmentAnswers[nextQ._id]?.confidenceLevel || 3);
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-slate-800 text-xs disabled:opacity-40 cursor-pointer"
+                        >
+                          Next
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleSubmitAssessment}
+                        disabled={submitting}
+                        className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold cursor-pointer"
+                      >
+                        {submitting
+                          ? 'Grading...'
+                          : `Submit Assessment (${Object.keys(assessmentAnswers).length}/${questions.length})`}
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
