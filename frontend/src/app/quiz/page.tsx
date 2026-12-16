@@ -28,6 +28,8 @@ export default function QuizPage() {
   const [materialId, setMaterialId] = useState('');
   const [difficulty, setDifficulty] = useState<'Beginner' | 'Intermediate' | 'Advanced'>('Intermediate');
   const [mode, setMode] = useState<'topic' | 'subject' | 'timed'>('topic');
+  const [countPreset, setCountPreset] = useState<'5' | '10' | '15' | '20' | 'custom'>('10');
+  const [customCount, setCustomCount] = useState<string>('10');
 
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState('');
@@ -82,6 +84,11 @@ export default function QuizPage() {
   const filteredConcepts = concepts.filter((c) => !subjectId || c.subjectId === subjectId);
 
   async function handleGenerateQuiz() {
+    const finalCount = countPreset === 'custom' ? Number(customCount) : Number(countPreset);
+    if (!Number.isInteger(finalCount) || finalCount < 1 || finalCount > 50) {
+      setError('Number of questions must be a whole number between 1 and 50.');
+      return;
+    }
     try {
       setError('');
       setGenerating(true);
@@ -98,7 +105,7 @@ export default function QuizPage() {
           materialId: materialId || undefined,
           difficulty,
           mode,
-          count: 4,
+          count: finalCount,
         }),
       });
 
@@ -221,7 +228,40 @@ export default function QuizPage() {
                     </option>
                   ))}
                 </select>
+                <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Number of Questions ({countPreset === 'custom' ? customCount || '—' : countPreset})
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {(['5', '10', '15', '20', 'custom'] as const).map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setCountPreset(opt)}
+                      className={`px-3 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                        countPreset === opt
+                          ? 'bg-orange-500/20 border-orange-500 text-orange-300'
+                          : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {opt === 'custom' ? 'Custom' : opt}
+                    </button>
+                  ))}
+                </div>
+                {countPreset === 'custom' && (
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    step={1}
+                    value={customCount}
+                    onChange={(e) => setCustomCount(e.target.value)}
+                    placeholder="1–50"
+                    className="mt-2 w-full px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-sm text-slate-100"
+                  />
+                )}
               </div>
+            </div>
 
               <div>
                 <label className="block text-xs font-medium text-slate-300 mb-1.5">Topic / Concept</label>
@@ -237,7 +277,40 @@ export default function QuizPage() {
                     </option>
                   ))}
                 </select>
+                <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Number of Questions ({countPreset === 'custom' ? customCount || '—' : countPreset})
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {(['5', '10', '15', '20', 'custom'] as const).map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setCountPreset(opt)}
+                      className={`px-3 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                        countPreset === opt
+                          ? 'bg-orange-500/20 border-orange-500 text-orange-300'
+                          : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {opt === 'custom' ? 'Custom' : opt}
+                    </button>
+                  ))}
+                </div>
+                {countPreset === 'custom' && (
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    step={1}
+                    value={customCount}
+                    onChange={(e) => setCustomCount(e.target.value)}
+                    placeholder="1–50"
+                    className="mt-2 w-full px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-sm text-slate-100"
+                  />
+                )}
               </div>
+            </div>
 
               <div>
                 <label className="block text-xs font-medium text-slate-300 mb-1.5">Study Material Source</label>
@@ -253,7 +326,40 @@ export default function QuizPage() {
                     </option>
                   ))}
                 </select>
+                <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Number of Questions ({countPreset === 'custom' ? customCount || '—' : countPreset})
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {(['5', '10', '15', '20', 'custom'] as const).map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setCountPreset(opt)}
+                      className={`px-3 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                        countPreset === opt
+                          ? 'bg-orange-500/20 border-orange-500 text-orange-300'
+                          : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {opt === 'custom' ? 'Custom' : opt}
+                    </button>
+                  ))}
+                </div>
+                {countPreset === 'custom' && (
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    step={1}
+                    value={customCount}
+                    onChange={(e) => setCustomCount(e.target.value)}
+                    placeholder="1–50"
+                    className="mt-2 w-full px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-sm text-slate-100"
+                  />
+                )}
               </div>
+            </div>
 
               <div>
                 <label className="block text-xs font-medium text-slate-300 mb-1.5">Difficulty Level</label>
@@ -272,8 +378,74 @@ export default function QuizPage() {
                       {lvl}
                     </button>
                   ))}
+                  <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Number of Questions ({countPreset === 'custom' ? customCount || '—' : countPreset})
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {(['5', '10', '15', '20', 'custom'] as const).map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setCountPreset(opt)}
+                      className={`px-3 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                        countPreset === opt
+                          ? 'bg-orange-500/20 border-orange-500 text-orange-300'
+                          : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {opt === 'custom' ? 'Custom' : opt}
+                    </button>
+                  ))}
                 </div>
+                {countPreset === 'custom' && (
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    step={1}
+                    value={customCount}
+                    onChange={(e) => setCustomCount(e.target.value)}
+                    placeholder="1–50"
+                    className="mt-2 w-full px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-sm text-slate-100"
+                  />
+                )}
               </div>
+            </div>
+                <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Number of Questions ({countPreset === 'custom' ? customCount || '—' : countPreset})
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {(['5', '10', '15', '20', 'custom'] as const).map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setCountPreset(opt)}
+                      className={`px-3 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                        countPreset === opt
+                          ? 'bg-orange-500/20 border-orange-500 text-orange-300'
+                          : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {opt === 'custom' ? 'Custom' : opt}
+                    </button>
+                  ))}
+                </div>
+                {countPreset === 'custom' && (
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    step={1}
+                    value={customCount}
+                    onChange={(e) => setCustomCount(e.target.value)}
+                    placeholder="1–50"
+                    className="mt-2 w-full px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-sm text-slate-100"
+                  />
+                )}
+              </div>
+            </div>
 
               <div>
                 <label className="block text-xs font-medium text-slate-300 mb-1.5">Quiz Mode</label>
@@ -296,7 +468,106 @@ export default function QuizPage() {
                       {m.label}
                     </button>
                   ))}
+                  <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Number of Questions ({countPreset === 'custom' ? customCount || '—' : countPreset})
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {(['5', '10', '15', '20', 'custom'] as const).map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setCountPreset(opt)}
+                      className={`px-3 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                        countPreset === opt
+                          ? 'bg-orange-500/20 border-orange-500 text-orange-300'
+                          : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {opt === 'custom' ? 'Custom' : opt}
+                    </button>
+                  ))}
                 </div>
+                {countPreset === 'custom' && (
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    step={1}
+                    value={customCount}
+                    onChange={(e) => setCustomCount(e.target.value)}
+                    placeholder="1–50"
+                    className="mt-2 w-full px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-sm text-slate-100"
+                  />
+                )}
+              </div>
+            </div>
+                <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Number of Questions ({countPreset === 'custom' ? customCount || '—' : countPreset})
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {(['5', '10', '15', '20', 'custom'] as const).map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setCountPreset(opt)}
+                      className={`px-3 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                        countPreset === opt
+                          ? 'bg-orange-500/20 border-orange-500 text-orange-300'
+                          : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {opt === 'custom' ? 'Custom' : opt}
+                    </button>
+                  ))}
+                </div>
+                {countPreset === 'custom' && (
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    step={1}
+                    value={customCount}
+                    onChange={(e) => setCustomCount(e.target.value)}
+                    placeholder="1–50"
+                    className="mt-2 w-full px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-sm text-slate-100"
+                  />
+                )}
+              </div>
+            </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Number of Questions ({countPreset === 'custom' ? customCount || '—' : countPreset})
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {(['5', '10', '15', '20', 'custom'] as const).map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setCountPreset(opt)}
+                      className={`px-3 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                        countPreset === opt
+                          ? 'bg-orange-500/20 border-orange-500 text-orange-300'
+                          : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {opt === 'custom' ? 'Custom' : opt}
+                    </button>
+                  ))}
+                </div>
+                {countPreset === 'custom' && (
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    step={1}
+                    value={customCount}
+                    onChange={(e) => setCustomCount(e.target.value)}
+                    placeholder="1–50"
+                    className="mt-2 w-full px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-sm text-slate-100"
+                  />
+                )}
               </div>
             </div>
 
@@ -325,7 +596,40 @@ export default function QuizPage() {
                 <span className="text-xs text-slate-300 font-medium">
                   {currentQuestion.conceptName} • {currentQuestion.difficulty}
                 </span>
+                <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Number of Questions ({countPreset === 'custom' ? customCount || '—' : countPreset})
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {(['5', '10', '15', '20', 'custom'] as const).map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setCountPreset(opt)}
+                      className={`px-3 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                        countPreset === opt
+                          ? 'bg-orange-500/20 border-orange-500 text-orange-300'
+                          : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {opt === 'custom' ? 'Custom' : opt}
+                    </button>
+                  ))}
+                </div>
+                {countPreset === 'custom' && (
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    step={1}
+                    value={customCount}
+                    onChange={(e) => setCustomCount(e.target.value)}
+                    placeholder="1–50"
+                    className="mt-2 w-full px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-sm text-slate-100"
+                  />
+                )}
               </div>
+            </div>
               <div className="flex items-center gap-4 text-xs">
                 {quiz.mode === 'timed' && (
                   <span className="flex items-center gap-1 text-amber-300 font-semibold">
@@ -344,6 +648,72 @@ export default function QuizPage() {
                 >
                   New Quiz
                 </button>
+                <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Number of Questions ({countPreset === 'custom' ? customCount || '—' : countPreset})
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {(['5', '10', '15', '20', 'custom'] as const).map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setCountPreset(opt)}
+                      className={`px-3 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                        countPreset === opt
+                          ? 'bg-orange-500/20 border-orange-500 text-orange-300'
+                          : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {opt === 'custom' ? 'Custom' : opt}
+                    </button>
+                  ))}
+                </div>
+                {countPreset === 'custom' && (
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    step={1}
+                    value={customCount}
+                    onChange={(e) => setCustomCount(e.target.value)}
+                    placeholder="1–50"
+                    className="mt-2 w-full px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-sm text-slate-100"
+                  />
+                )}
+              </div>
+            </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Number of Questions ({countPreset === 'custom' ? customCount || '—' : countPreset})
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {(['5', '10', '15', '20', 'custom'] as const).map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setCountPreset(opt)}
+                      className={`px-3 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                        countPreset === opt
+                          ? 'bg-orange-500/20 border-orange-500 text-orange-300'
+                          : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {opt === 'custom' ? 'Custom' : opt}
+                    </button>
+                  ))}
+                </div>
+                {countPreset === 'custom' && (
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    step={1}
+                    value={customCount}
+                    onChange={(e) => setCustomCount(e.target.value)}
+                    placeholder="1–50"
+                    className="mt-2 w-full px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-sm text-slate-100"
+                  />
+                )}
               </div>
             </div>
 
@@ -381,7 +751,40 @@ export default function QuizPage() {
                     </button>
                   );
                 })}
+                <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Number of Questions ({countPreset === 'custom' ? customCount || '—' : countPreset})
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {(['5', '10', '15', '20', 'custom'] as const).map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setCountPreset(opt)}
+                      className={`px-3 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                        countPreset === opt
+                          ? 'bg-orange-500/20 border-orange-500 text-orange-300'
+                          : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {opt === 'custom' ? 'Custom' : opt}
+                    </button>
+                  ))}
+                </div>
+                {countPreset === 'custom' && (
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    step={1}
+                    value={customCount}
+                    onChange={(e) => setCustomCount(e.target.value)}
+                    placeholder="1–50"
+                    className="mt-2 w-full px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-sm text-slate-100"
+                  />
+                )}
               </div>
+            </div>
 
               {/* Confidence Scale 1-5 */}
               {!feedback && (
@@ -391,7 +794,40 @@ export default function QuizPage() {
                       How confident are you about your answer?
                     </span>
                     <span className="text-xs text-purple-300 font-bold">Level {confidence} / 5</span>
-                  </div>
+                    <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Number of Questions ({countPreset === 'custom' ? customCount || '—' : countPreset})
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {(['5', '10', '15', '20', 'custom'] as const).map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setCountPreset(opt)}
+                      className={`px-3 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                        countPreset === opt
+                          ? 'bg-orange-500/20 border-orange-500 text-orange-300'
+                          : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {opt === 'custom' ? 'Custom' : opt}
+                    </button>
+                  ))}
+                </div>
+                {countPreset === 'custom' && (
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    step={1}
+                    value={customCount}
+                    onChange={(e) => setCustomCount(e.target.value)}
+                    placeholder="1–50"
+                    className="mt-2 w-full px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-sm text-slate-100"
+                  />
+                )}
+              </div>
+            </div>
                   <div className="grid grid-cols-5 gap-2">
                     {[
                       { val: 1, label: '1 • Guessing' },
@@ -413,7 +849,40 @@ export default function QuizPage() {
                         {c.label}
                       </button>
                     ))}
-                  </div>
+                    <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Number of Questions ({countPreset === 'custom' ? customCount || '—' : countPreset})
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {(['5', '10', '15', '20', 'custom'] as const).map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setCountPreset(opt)}
+                      className={`px-3 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                        countPreset === opt
+                          ? 'bg-orange-500/20 border-orange-500 text-orange-300'
+                          : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {opt === 'custom' ? 'Custom' : opt}
+                    </button>
+                  ))}
+                </div>
+                {countPreset === 'custom' && (
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    step={1}
+                    value={customCount}
+                    onChange={(e) => setCustomCount(e.target.value)}
+                    placeholder="1–50"
+                    className="mt-2 w-full px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-sm text-slate-100"
+                  />
+                )}
+              </div>
+            </div>
 
                   <button
                     onClick={handleSubmitAnswer}
@@ -422,8 +891,74 @@ export default function QuizPage() {
                   >
                     {submitting ? 'Diagnosing Answer...' : 'Submit Answer & Confidence'}
                   </button>
+                  <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Number of Questions ({countPreset === 'custom' ? customCount || '—' : countPreset})
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {(['5', '10', '15', '20', 'custom'] as const).map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setCountPreset(opt)}
+                      className={`px-3 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                        countPreset === opt
+                          ? 'bg-orange-500/20 border-orange-500 text-orange-300'
+                          : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {opt === 'custom' ? 'Custom' : opt}
+                    </button>
+                  ))}
                 </div>
+                {countPreset === 'custom' && (
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    step={1}
+                    value={customCount}
+                    onChange={(e) => setCustomCount(e.target.value)}
+                    placeholder="1–50"
+                    className="mt-2 w-full px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-sm text-slate-100"
+                  />
+                )}
+              </div>
+            </div>
               )}
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Number of Questions ({countPreset === 'custom' ? customCount || '—' : countPreset})
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {(['5', '10', '15', '20', 'custom'] as const).map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setCountPreset(opt)}
+                      className={`px-3 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                        countPreset === opt
+                          ? 'bg-orange-500/20 border-orange-500 text-orange-300'
+                          : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {opt === 'custom' ? 'Custom' : opt}
+                    </button>
+                  ))}
+                </div>
+                {countPreset === 'custom' && (
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    step={1}
+                    value={customCount}
+                    onChange={(e) => setCustomCount(e.target.value)}
+                    placeholder="1–50"
+                    className="mt-2 w-full px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-sm text-slate-100"
+                  />
+                )}
+              </div>
             </div>
 
             {/* Immediate Diagnostic Results */}
@@ -456,20 +991,185 @@ export default function QuizPage() {
                       {feedback.isCorrect && (
                         <p className="text-xs text-slate-300 mt-1">{feedback.explanation}</p>
                       )}
-                    </div>
-                  </div>
+                      <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Number of Questions ({countPreset === 'custom' ? customCount || '—' : countPreset})
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {(['5', '10', '15', '20', 'custom'] as const).map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setCountPreset(opt)}
+                      className={`px-3 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                        countPreset === opt
+                          ? 'bg-orange-500/20 border-orange-500 text-orange-300'
+                          : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {opt === 'custom' ? 'Custom' : opt}
+                    </button>
+                  ))}
+                </div>
+                {countPreset === 'custom' && (
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    step={1}
+                    value={customCount}
+                    onChange={(e) => setCustomCount(e.target.value)}
+                    placeholder="1–50"
+                    className="mt-2 w-full px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-sm text-slate-100"
+                  />
+                )}
+              </div>
+            </div>
+                    <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Number of Questions ({countPreset === 'custom' ? customCount || '—' : countPreset})
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {(['5', '10', '15', '20', 'custom'] as const).map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setCountPreset(opt)}
+                      className={`px-3 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                        countPreset === opt
+                          ? 'bg-orange-500/20 border-orange-500 text-orange-300'
+                          : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {opt === 'custom' ? 'Custom' : opt}
+                    </button>
+                  ))}
+                </div>
+                {countPreset === 'custom' && (
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    step={1}
+                    value={customCount}
+                    onChange={(e) => setCustomCount(e.target.value)}
+                    placeholder="1–50"
+                    className="mt-2 w-full px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-sm text-slate-100"
+                  />
+                )}
+              </div>
+            </div>
 
                   <div className="px-4 py-2.5 rounded-xl bg-slate-900/90 border border-slate-800 flex items-center gap-3 shrink-0">
                     <TrendingUp className="w-5 h-5 text-orange-400" />
                     <div>
                       <div className="text-[10px] uppercase tracking-wider text-slate-400">
                         BKT Mastery ({feedback.masteryUpdate.conceptName})
-                      </div>
+                        <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Number of Questions ({countPreset === 'custom' ? customCount || '—' : countPreset})
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {(['5', '10', '15', '20', 'custom'] as const).map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setCountPreset(opt)}
+                      className={`px-3 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                        countPreset === opt
+                          ? 'bg-orange-500/20 border-orange-500 text-orange-300'
+                          : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {opt === 'custom' ? 'Custom' : opt}
+                    </button>
+                  ))}
+                </div>
+                {countPreset === 'custom' && (
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    step={1}
+                    value={customCount}
+                    onChange={(e) => setCustomCount(e.target.value)}
+                    placeholder="1–50"
+                    className="mt-2 w-full px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-sm text-slate-100"
+                  />
+                )}
+              </div>
+            </div>
                       <div className="text-sm font-extrabold text-slate-100">
                         {feedback.masteryUpdate.masteryBefore}% →{' '}
                         <span className="text-orange-400">{feedback.masteryUpdate.masteryAfter}%</span>
-                      </div>
-                    </div>
+                        <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Number of Questions ({countPreset === 'custom' ? customCount || '—' : countPreset})
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {(['5', '10', '15', '20', 'custom'] as const).map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setCountPreset(opt)}
+                      className={`px-3 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                        countPreset === opt
+                          ? 'bg-orange-500/20 border-orange-500 text-orange-300'
+                          : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {opt === 'custom' ? 'Custom' : opt}
+                    </button>
+                  ))}
+                </div>
+                {countPreset === 'custom' && (
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    step={1}
+                    value={customCount}
+                    onChange={(e) => setCustomCount(e.target.value)}
+                    placeholder="1–50"
+                    className="mt-2 w-full px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-sm text-slate-100"
+                  />
+                )}
+              </div>
+            </div>
+                      <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Number of Questions ({countPreset === 'custom' ? customCount || '—' : countPreset})
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {(['5', '10', '15', '20', 'custom'] as const).map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setCountPreset(opt)}
+                      className={`px-3 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                        countPreset === opt
+                          ? 'bg-orange-500/20 border-orange-500 text-orange-300'
+                          : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {opt === 'custom' ? 'Custom' : opt}
+                    </button>
+                  ))}
+                </div>
+                {countPreset === 'custom' && (
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    step={1}
+                    value={customCount}
+                    onChange={(e) => setCustomCount(e.target.value)}
+                    placeholder="1–50"
+                    className="mt-2 w-full px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-sm text-slate-100"
+                  />
+                )}
+              </div>
+            </div>
                     {!feedback.isCorrect && (
                       <button
                         type="button"
@@ -483,8 +1183,74 @@ export default function QuizPage() {
                         Retry
                       </button>
                     )}
-                  </div>
+                    <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Number of Questions ({countPreset === 'custom' ? customCount || '—' : countPreset})
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {(['5', '10', '15', '20', 'custom'] as const).map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setCountPreset(opt)}
+                      className={`px-3 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                        countPreset === opt
+                          ? 'bg-orange-500/20 border-orange-500 text-orange-300'
+                          : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {opt === 'custom' ? 'Custom' : opt}
+                    </button>
+                  ))}
                 </div>
+                {countPreset === 'custom' && (
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    step={1}
+                    value={customCount}
+                    onChange={(e) => setCustomCount(e.target.value)}
+                    placeholder="1–50"
+                    className="mt-2 w-full px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-sm text-slate-100"
+                  />
+                )}
+              </div>
+            </div>
+                  <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Number of Questions ({countPreset === 'custom' ? customCount || '—' : countPreset})
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {(['5', '10', '15', '20', 'custom'] as const).map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setCountPreset(opt)}
+                      className={`px-3 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                        countPreset === opt
+                          ? 'bg-orange-500/20 border-orange-500 text-orange-300'
+                          : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {opt === 'custom' ? 'Custom' : opt}
+                    </button>
+                  ))}
+                </div>
+                {countPreset === 'custom' && (
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    step={1}
+                    value={customCount}
+                    onChange={(e) => setCustomCount(e.target.value)}
+                    placeholder="1–50"
+                    className="mt-2 w-full px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-sm text-slate-100"
+                  />
+                )}
+              </div>
+            </div>
 
                 {/* Prerequisite Knowledge Gap Trace */}
                 {!feedback.isCorrect && feedback.prerequisiteTrace && (
@@ -526,7 +1292,40 @@ export default function QuizPage() {
                             ? 'Your Adaptive Study Planner has automatically updated based on your quiz results.'
                             : 'BKT mastery scores updated in MongoDB.'}
                         </p>
-                      </div>
+                        <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Number of Questions ({countPreset === 'custom' ? customCount || '—' : countPreset})
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {(['5', '10', '15', '20', 'custom'] as const).map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setCountPreset(opt)}
+                      className={`px-3 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                        countPreset === opt
+                          ? 'bg-orange-500/20 border-orange-500 text-orange-300'
+                          : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {opt === 'custom' ? 'Custom' : opt}
+                    </button>
+                  ))}
+                </div>
+                {countPreset === 'custom' && (
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    step={1}
+                    value={customCount}
+                    onChange={(e) => setCustomCount(e.target.value)}
+                    placeholder="1–50"
+                    className="mt-2 w-full px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-sm text-slate-100"
+                  />
+                )}
+              </div>
+            </div>
                       <div className="flex items-center gap-3">
                         <Link
                           href="/planner"
@@ -546,11 +1345,143 @@ export default function QuizPage() {
                         >
                           Take Another Quiz
                         </button>
-                      </div>
-                    </div>
-                  )}
+                        <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Number of Questions ({countPreset === 'custom' ? customCount || '—' : countPreset})
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {(['5', '10', '15', '20', 'custom'] as const).map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setCountPreset(opt)}
+                      className={`px-3 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                        countPreset === opt
+                          ? 'bg-orange-500/20 border-orange-500 text-orange-300'
+                          : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {opt === 'custom' ? 'Custom' : opt}
+                    </button>
+                  ))}
                 </div>
+                {countPreset === 'custom' && (
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    step={1}
+                    value={customCount}
+                    onChange={(e) => setCustomCount(e.target.value)}
+                    placeholder="1–50"
+                    className="mt-2 w-full px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-sm text-slate-100"
+                  />
+                )}
               </div>
+            </div>
+                      <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Number of Questions ({countPreset === 'custom' ? customCount || '—' : countPreset})
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {(['5', '10', '15', '20', 'custom'] as const).map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setCountPreset(opt)}
+                      className={`px-3 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                        countPreset === opt
+                          ? 'bg-orange-500/20 border-orange-500 text-orange-300'
+                          : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {opt === 'custom' ? 'Custom' : opt}
+                    </button>
+                  ))}
+                </div>
+                {countPreset === 'custom' && (
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    step={1}
+                    value={customCount}
+                    onChange={(e) => setCustomCount(e.target.value)}
+                    placeholder="1–50"
+                    className="mt-2 w-full px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-sm text-slate-100"
+                  />
+                )}
+              </div>
+            </div>
+                  )}
+                  <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Number of Questions ({countPreset === 'custom' ? customCount || '—' : countPreset})
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {(['5', '10', '15', '20', 'custom'] as const).map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setCountPreset(opt)}
+                      className={`px-3 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                        countPreset === opt
+                          ? 'bg-orange-500/20 border-orange-500 text-orange-300'
+                          : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {opt === 'custom' ? 'Custom' : opt}
+                    </button>
+                  ))}
+                </div>
+                {countPreset === 'custom' && (
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    step={1}
+                    value={customCount}
+                    onChange={(e) => setCustomCount(e.target.value)}
+                    placeholder="1–50"
+                    className="mt-2 w-full px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-sm text-slate-100"
+                  />
+                )}
+              </div>
+            </div>
+                <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Number of Questions ({countPreset === 'custom' ? customCount || '—' : countPreset})
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {(['5', '10', '15', '20', 'custom'] as const).map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setCountPreset(opt)}
+                      className={`px-3 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                        countPreset === opt
+                          ? 'bg-orange-500/20 border-orange-500 text-orange-300'
+                          : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {opt === 'custom' ? 'Custom' : opt}
+                    </button>
+                  ))}
+                </div>
+                {countPreset === 'custom' && (
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    step={1}
+                    value={customCount}
+                    onChange={(e) => setCustomCount(e.target.value)}
+                    placeholder="1–50"
+                    className="mt-2 w-full px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-sm text-slate-100"
+                  />
+                )}
+              </div>
+            </div>
             )}
           </div>
         )}

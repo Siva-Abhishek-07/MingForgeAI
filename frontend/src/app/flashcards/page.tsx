@@ -11,6 +11,8 @@ export default function FlashcardsPage() {
   const [concepts, setConcepts] = useState<any[]>([]);
   const [selectedSubjectId, setSelectedSubjectId] = useState('');
   const [selectedTopicIds, setSelectedTopicIds] = useState<string[]>([]);
+  const [countPreset, setCountPreset] = useState<'5' | '10' | '15' | '20' | 'custom'>('10');
+  const [customCount, setCustomCount] = useState<string>('10');
 
   const [cards, setCards] = useState<any[]>([]);
   const [idx, setIdx] = useState(0);
@@ -68,6 +70,11 @@ export default function FlashcardsPage() {
 
   async function handleGenerateCards() {
     if (!selectedSubjectId) return;
+    const finalCount = countPreset === 'custom' ? Number(customCount) : Number(countPreset);
+    if (!Number.isInteger(finalCount) || finalCount < 1 || finalCount > 50) {
+      setError('Number of flashcards must be a whole number between 1 and 50.');
+      return;
+    }
     try {
       setError('');
       setGenerating(true);
@@ -76,6 +83,7 @@ export default function FlashcardsPage() {
         body: JSON.stringify({
           subjectId: selectedSubjectId,
           topicIds: selectedTopicIds.length > 0 ? selectedTopicIds : undefined,
+          count: finalCount,
         }),
       });
       setCards(res.cards || []);
@@ -171,6 +179,40 @@ export default function FlashcardsPage() {
                     );
                   })}
                 </div>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-[var(--text-secondary)]">
+                Number of Flashcards ({countPreset === 'custom' ? customCount || '—' : countPreset})
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                {(['5', '10', '15', '20', 'custom'] as const).map((opt) => (
+                  <button
+                    key={opt}
+                    type="button"
+                    onClick={() => setCountPreset(opt)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                      countPreset === opt
+                        ? 'bg-orange-500/20 border-orange-500 text-orange-300'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-secondary)] text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    {opt === 'custom' ? 'Custom' : opt}
+                  </button>
+                ))}
+              </div>
+              {countPreset === 'custom' && (
+                <input
+                  type="number"
+                  min={1}
+                  max={50}
+                  step={1}
+                  value={customCount}
+                  onChange={(e) => setCustomCount(e.target.value)}
+                  placeholder="1–50"
+                  className="mt-1.5 w-36 px-3 py-1.5 rounded-xl border text-sm"
+                />
               )}
             </div>
 
