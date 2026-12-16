@@ -5,18 +5,75 @@ const StudyPlan = require('../models/StudyPlan');
 const Subject = require('../models/Subject');
 const Concept = require('../models/Concept');
 
+const StudyMaterial = require('../models/StudyMaterial');
+
 async function getStudentDashboard(req, res, next) {
   try {
     const userId = req.user._id;
 
-    const [masteries, quizzes, misconceptions, plan, subjects, concepts] = await Promise.all([
+    const [masteries, quizzes, misconceptions, plan, userMaterials, userSubjects, concepts] = await Promise.all([
       TopicMastery.find({ userId }).populate('subjectId', 'name color').lean(),
       QuizAttempt.find({ userId, status: 'completed' }).sort({ completedAt: -1 }).limit(10).lean(),
       Misconception.find({ userId, status: 'active' }).sort({ priorityScore: -1 }).limit(6).lean(),
       StudyPlan.findOne({ userId }).lean(),
-      Subject.find({}).lean(),
+      StudyMaterial.find({ $or: [{ userId }, { isDemo: true }] }).lean(),
+      Subject.find({ $or: [{ userId }, { isDemo: true }] }).lean(),
       Concept.find({}).lean(),
     ]);
+
+    // Build user-scoped subject map from user's materials, subjects, and masteries
+    const subjectMap = new Map();
+    for (const s of userSubjects) {
+      subjectMap.set(String(s._id), { _id: s._id, name: s.name, examDate: s.examDate });
+    }
+    for (const m of userMaterials) {
+      if (m.subjectId && !subjectMap.has(String(m.subjectId))) {
+        subjectMap.set(String(m.subjectId), { _id: m.subjectId, name: m.subjectName });
+      }
+    }
+
+    const subjectOverview = Array.from(subjectMap.values()).map((subj) => {
+      const subjMasteries = masteries.filter(
+        (m) => String(m.subjectId?._id || m.subjectId) === String(subj._id)
+      );
+      const attempted = subjMasteries.filter((m) => m.attempts > 0);
+      const overallMastery =
+        attempted.length > 0
+          ? Math.round(attempted.reduce((acc, m) => acc + m.masteryPercentage, 0) / attempted.length)
+          : null;
+
+      let status = 'In Progress';
+      if (overallMastery === null) {
+        status = 'In Progress';
+      } else if (overallMastery >= 75 && attempted.length >= 2) {
+        status = 'Mastered';
+      } else if (overallMastery >= 50) {
+        status = 'In Progress';
+      } else {
+        status = 'Needs Attention';
+      }
+
+      const topicsToImprove = attempted
+        .filter((m) => m.masteryPercentage < 70)
+        .sort((a, b) => a.masteryPercentage - b.masteryPercentage)
+        .slice(0, 3)
+        .map((m) => ({
+          conceptId: m.conceptId,
+          conceptName: m.conceptName,
+          masteryPercentage: m.masteryPercentage,
+        }));
+
+      return {
+        subjectId: subj._id,
+        subjectName: subj.name,
+        overallMastery,
+        attemptedTopicsCount: attempted.length,
+        status,
+        topicsToImprove,
+      };
+    });
+
+    const subjects = userSubjects;
 
     const overallMastery =
       masteries.length > 0
@@ -142,6 +199,7 @@ async function getStudentDashboard(req, res, next) {
       recentQuizzes: quizzes.slice(0, 5),
       activeMisconceptions: misconceptions,
       recommendations,
+      subjectOverview,
       charts: {
         subjectMasteryChart,
         weeklyPerformanceChart,

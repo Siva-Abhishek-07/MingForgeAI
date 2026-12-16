@@ -119,9 +119,37 @@ async function getSubjectsAndConcepts(req, res, next) {
   }
 }
 
+async function generateFlashcards(req, res, next) {
+  try {
+    const { subjectId, topicIds } = req.body || {};
+    if (!subjectId) {
+      return res.status(400).json({ error: 'subjectId is required.' });
+    }
+
+    const query = { subjectId };
+    if (Array.isArray(topicIds) && topicIds.length > 0) {
+      query._id = { $in: topicIds };
+    }
+
+    const concepts = await Concept.find(query).sort({ level: 1, name: 1 }).lean();
+    const cards = concepts.map((c) => ({
+      id: c._id,
+      topic: c.name,
+      subject: c.subjectName,
+      front: `What is the core idea behind "${c.name}"?`,
+      back: c.description || `Review key definitions, invariants, and exam applications for ${c.name}.`,
+    }));
+
+    res.json({ cards });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   uploadMaterial,
   getMaterials,
   deleteMaterial,
   getSubjectsAndConcepts,
+  generateFlashcards,
 };
