@@ -171,6 +171,15 @@ async function submitAnswer(req, res, next) {
       return res.status(400).json({ error: 'questionId and selectedAnswer are required.' });
     }
 
+    const alreadyAnswered = await StudentAnswer.findOne({
+      userId: req.user._id,
+      quizAttemptId: quiz._id,
+      questionId,
+    }).lean();
+    if (alreadyAnswered) {
+      return res.status(409).json({ error: 'This question has already been submitted for this quiz attempt.' });
+    }
+
     const question = await Question.findById(questionId);
     if (!question) return res.status(404).json({ error: 'Question not found.' });
 

@@ -101,6 +101,23 @@ async function deleteMaterial(req, res, next) {
       return res.status(403).json({ error: 'Not authorized to delete this material.' });
     }
     await material.deleteOne();
+
+    // Safely prune non-demo Concepts that are no longer referenced by any remaining StudyMaterial
+    const remainingMaterials = await StudyMaterial.find({ subjectId: material.subjectId }).lean();
+    const referencedTopics = new Set(
+      remainingMaterials.flatMap((m) => (m.extractedTopics || []).map((t) => t.toLowerCase()))
+    );
+    const orphanTopics = (material.extractedTopics || []).filter(
+      (t) => !referencedTopics.has(t.toLowerCase())
+    );
+    if (orphanTopics.length > 0) {
+      await Concept.deleteMany({
+        subjectId: material.subjectId,
+        name: { $in: orphanTopics },
+        isDemo: { $ne: true },
+      });
+    }
+
     res.json({ message: 'Study material deleted.' });
   } catch (err) {
     next(err);
