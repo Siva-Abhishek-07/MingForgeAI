@@ -139,6 +139,89 @@ export default function StudentDashboardPage() {
               </div>
             </div>
 
+            {/* Subject Mastery Overview */}
+            {data.subjectOverview && data.subjectOverview.length > 0 && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-bold text-base text-[var(--text-primary)]">Subject Mastery Overview</h2>
+                  <Link href="/knowledge-graph" className="text-xs text-purple-400 hover:underline">
+                    View Prerequisite Graph →
+                  </Link>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {data.subjectOverview.map((subj: any) => (
+                    <div key={subj.subjectId} className="glass-card p-5 space-y-3.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <h3 className="font-bold text-sm text-[var(--text-primary)]">{subj.subjectName}</h3>
+                          <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                            {subj.attemptedTopicsCount} topic(s) practiced
+                          </p>
+                        </div>
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                            subj.status === 'Mastered'
+                              ? 'bg-emerald-500/15 text-emerald-400'
+                              : subj.status === 'Needs Attention'
+                              ? 'bg-rose-500/15 text-rose-400'
+                              : 'bg-orange-500/15 text-orange-400'
+                          }`}
+                        >
+                          {subj.status}
+                        </span>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="text-[var(--text-secondary)]">Overall Mastery</span>
+                          <span className="font-bold text-[var(--text-primary)] tabular-nums">
+                            {subj.overallMastery !== null ? `${subj.overallMastery}%` : '—'}
+                          </span>
+                        </div>
+                        <div className="w-full h-1.5 bg-[var(--bg-secondary)] rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-gradient-to-r from-orange-500 to-purple-500"
+                            style={{ width: `${subj.overallMastery || 0}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="pt-2 border-t border-[var(--border-subtle)] space-y-2">
+                        <div className="text-[11px] font-semibold text-[var(--text-secondary)]">
+                          Topics to Improve
+                        </div>
+                        {subj.topicsToImprove.length === 0 ? (
+                          <p className="text-[11px] text-[var(--text-muted)]">Not enough learning data yet</p>
+                        ) : (
+                          <div className="space-y-1.5">
+                            {subj.topicsToImprove.map((t: any) => (
+                              <div
+                                key={t.conceptId}
+                                className="flex items-center justify-between text-xs bg-[var(--bg-secondary)] px-2.5 py-1.5 rounded-lg"
+                              >
+                                <span className="text-[var(--text-primary)] truncate">{t.conceptName}</span>
+                                <div className="flex items-center gap-2 shrink-0">
+                                  <span className="text-[11px] font-semibold text-rose-400 tabular-nums">
+                                    {t.masteryPercentage}%
+                                  </span>
+                                  <Link
+                                    href="/quiz"
+                                    className="text-[11px] font-semibold text-orange-400 hover:underline"
+                                  >
+                                    Practice
+                                  </Link>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* AI Recommendations + Upcoming Exams */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
               <div className="glass-card p-5 lg:col-span-2 space-y-3">
