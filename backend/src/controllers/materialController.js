@@ -109,10 +109,36 @@ async function deleteMaterial(req, res, next) {
 
 async function getSubjectsAndConcepts(req, res, next) {
   try {
-    const [subjects, concepts] = await Promise.all([
-      Subject.find({}).lean(),
+    const [rawSubjects, rawConcepts] = await Promise.all([
+      Subject.find({ $or: [{ userId: req.user._id }, { isDemo: true }] }).lean(),
       Concept.find({}).sort({ level: 1, name: 1 }).lean(),
     ]);
+
+    // Deduplicate subjects by normalized name, preferring the user's own or first record
+    const canonicalByName = new Map();
+    const idRemap = new Map();
+    const subjects = [];
+
+    for (const s of rawSubjects) {
+      const key = String(s.name || '').trim().toLowerCase();
+      if (!key) continue;
+      if (!canonicalByName.has(key)) {
+        canonicalByName.set(key, s);
+        idRemap.set(String(s._id), String(s._id));
+        subjects.push(s);
+      } else {
+        idRemap.set(String(s._id), String(canonicalByName.get(key)._id));
+      }
+    }
+
+    const allowedIds = new Set(subjects.map((s) => String(s._id)));
+    const concepts = rawConcepts
+      .map((c) => {
+        const mappedId = idRemap.get(String(c.subjectId)) || String(c.subjectId);
+        return { ...c, subjectId: mappedId };
+      })
+      .filter((c) => allowedIds.has(String(c.subjectId)));
+
     res.json({ subjects, concepts });
   } catch (err) {
     next(err);
@@ -121,9 +147,13 @@ async function getSubjectsAndConcepts(req, res, next) {
 
 async function generateFlashcards(req, res, next) {
   try {
-    const { subjectId, topicIds } = req.body || {};
+    const { subjectId, topicIds, count = 10 } = req.body || {};
     if (!subjectId) {
       return res.status(400).json({ error: 'subjectId is required.' });
+    }
+    const requestedCount = Number(count);
+    if (!Number.isInteger(requestedCount) || requestedCount < 1 || requestedCount > 50) {
+      return res.status(400).json({ error: 'Number of flashcards must be a whole number between 1 and 50.' });
     }
 
     const query = { subjectId };
@@ -132,13 +162,25 @@ async function generateFlashcards(req, res, next) {
     }
 
     const concepts = await Concept.find(query).sort({ level: 1, name: 1 }).lean();
-    const cards = concepts.map((c) => ({
-      id: c._id,
-      topic: c.name,
-      subject: c.subjectName,
-      front: `What is the core idea behind "${c.name}"?`,
-      back: c.description || `Review key definitions, invariants, and exam applications for ${c.name}.`,
-    }));
+    if (concepts.length === 0) {
+      return res.json({ cards: [] });
+    }
+
+    const cards = [];
+    for (let i = 0; i < requestedCount; i++) {
+      const c = concepts[i % concepts.length];
+      const variant = Math.floor(i / concepts.length);
+      cards.push({
+        id: `${c._id}-${i}`,
+        topic: c.name,
+        subject: c.subjectName,
+        front:
+          variant === 0
+            ? `What is the core idea behind "${c.name}"?`
+            : `Key exam application or invariant for "${c.name}" (#${variant + 1}):`,
+        back: c.description || `Review key definitions, invariants, and exam applications for ${c.name}.`,
+      });
+    }
 
     res.json({ cards });
   } catch (err) {

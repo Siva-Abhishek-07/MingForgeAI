@@ -20,8 +20,13 @@ async function generateQuiz(req, res, next) {
       materialId,
       difficulty = 'Intermediate',
       mode = 'topic',
-      count = 4,
+      count = 10,
     } = req.body;
+
+    const requestedCount = Number(count);
+    if (!Number.isInteger(requestedCount) || requestedCount < 1 || requestedCount > 50) {
+      return res.status(400).json({ error: 'Number of questions must be a whole number between 1 and 50.' });
+    }
 
     let subject = subjectId ? await Subject.findById(subjectId) : await Subject.findOne({});
     if (!subject) {
@@ -60,7 +65,7 @@ async function generateQuiz(req, res, next) {
       conceptName: concept.name,
       materialText,
       difficulty,
-      count: Math.min(8, Math.max(2, Number(count) || 4)),
+      count: requestedCount,
     });
 
     if (aiResult.questions && aiResult.questions.length > 0) {
@@ -82,17 +87,27 @@ async function generateQuiz(req, res, next) {
       }
     }
 
-    // Fallback to existing DB questions for this concept/subject if Gemini didn't produce questions
-    if (questions.length === 0) {
-      generationSource = 'material-fallback';
-      const query = mode === 'subject' ? { subjectId: subject._id } : { conceptId: concept._id };
-      questions = await Question.find(query).limit(Number(count) || 4);
-      if (questions.length === 0) {
-        questions = await Question.find({ subjectId: subject._id }).limit(Number(count) || 4);
+    if (questions.length > requestedCount) {
+      questions = questions.slice(0, requestedCount);
+    }
+
+    // Fallback to existing DB questions for this concept/subject if Gemini didn't produce enough questions
+    if (questions.length < requestedCount) {
+      generationSource = questions.length === 0 ? 'material-fallback' : 'gemini';
+      const needed = requestedCount - questions.length;
+      const existingIds = questions.map((q) => q._id);
+      const query = mode === 'subject'
+        ? { subjectId: subject._id, _id: { $nin: existingIds } }
+        : { conceptId: concept._id, _id: { $nin: existingIds } };
+      let extra = await Question.find(query).limit(needed);
+      if (extra.length < needed) {
+        const more = await Question.find({
+          subjectId: subject._id,
+          _id: { $nin: [...existingIds, ...extra.map((e) => e._id)] },
+        }).limit(needed - extra.length);
+        extra = [...extra, ...more];
       }
-      if (questions.length === 0) {
-        questions = await Question.find({}).limit(Number(count) || 4);
-      }
+      questions = [...questions, ...extra].slice(0, requestedCount);
     }
 
     if (questions.length === 0) {
