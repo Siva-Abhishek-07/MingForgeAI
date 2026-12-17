@@ -1,4 +1,10 @@
-function isEmailServiceConfigured() {
+function isBrevoConfigured() {
+  const key = process.env.BREVO_API_KEY;
+  const sender = process.env.BREVO_SENDER_EMAIL;
+  return Boolean(key && sender && !key.includes('your_brevo_api_key'));
+}
+
+function isAppsScriptConfigured() {
   const url = process.env.GOOGLE_SCRIPT_URL;
   const secret = process.env.GOOGLE_SCRIPT_SECRET;
   return Boolean(
@@ -10,13 +16,67 @@ function isEmailServiceConfigured() {
   );
 }
 
-async function sendOtpEmail(recipientEmail, otp) {
-  if (!isEmailServiceConfigured()) {
-    throw new Error(
-      'Email delivery service is not configured. Set GOOGLE_SCRIPT_URL and GOOGLE_SCRIPT_SECRET on the backend.'
-    );
-  }
+function isEmailServiceConfigured() {
+  return isBrevoConfigured() || isAppsScriptConfigured();
+}
 
+function buildOtpEmailHtml(otp) {
+  return `
+  <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:520px;margin:auto;padding:24px;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;">
+    <h2 style="color:#f97316;margin-top:0;">MindForge AI</h2>
+    <p style="color:#172033;">Hello Student,</p>
+    <p style="color:#172033;">Welcome to <strong>MindForge AI</strong>! Your verification code is:</p>
+    <div style="margin:24px 0;text-align:center;">
+      <span style="display:inline-block;padding:12px 24px;background:#fff7ed;border:2px solid #f97316;border-radius:10px;font-size:28px;font-weight:800;letter-spacing:6px;color:#ea580c;">
+        ${otp}
+      </span>
+    </div>
+    <p style="color:#475569;font-size:13px;">This code expires in <strong>5 minutes</strong>.</p>
+    <p style="color:#64748b;font-size:12px;">If you did not request this verification, please ignore this email.</p>
+    <p style="color:#172033;"><strong>Happy Learning!</strong><br/>Team MindForge AI (StudySync)</p>
+  </div>`;
+}
+
+async function sendViaBrevo(recipientEmail, otp) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
+
+  try {
+    const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'api-key': process.env.BREVO_API_KEY.trim(),
+      },
+      signal: controller.signal,
+      body: JSON.stringify({
+        sender: {
+          name: process.env.BREVO_SENDER_NAME || 'MindForge AI',
+          email: process.env.BREVO_SENDER_EMAIL.trim(),
+        },
+        to: [{ email: recipientEmail }],
+        subject: 'MindForge AI - Your Verification Code',
+        textContent: `Hello Student,\n\nYour MindForge AI verification code is: ${otp}\n\nThis code expires in 5 minutes.\n\nTeam MindForge AI (StudySync)`,
+        htmlContent: buildOtpEmailHtml(otp),
+      }),
+    });
+
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(data?.message || `Brevo email delivery failed with status ${response.status}.`);
+    }
+    return data;
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      throw new Error('Email delivery request timed out. Please try again.');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function sendViaAppsScript(recipientEmail, otp) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 15000);
 
@@ -72,6 +132,18 @@ async function sendOtpEmail(recipientEmail, otp) {
   } finally {
     clearTimeout(timeout);
   }
+}
+
+async function sendOtpEmail(recipientEmail, otp) {
+  if (isBrevoConfigured()) {
+    return sendViaBrevo(recipientEmail, otp);
+  }
+  if (isAppsScriptConfigured()) {
+    return sendViaAppsScript(recipientEmail, otp);
+  }
+  throw new Error(
+    'Email delivery service is not configured. Set BREVO_API_KEY + BREVO_SENDER_EMAIL (or GOOGLE_SCRIPT_URL + GOOGLE_SCRIPT_SECRET) on the backend.'
+  );
 }
 
 module.exports = {
