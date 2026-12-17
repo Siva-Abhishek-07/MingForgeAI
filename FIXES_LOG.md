@@ -50,3 +50,10 @@
     - *Evidence*: Fixed in `backend/src/controllers/materialController.js` (`getSubjectsAndConcepts`) and `frontend/src/app/quiz/page.tsx`.
 22. **[COMPLETED]** Duplicate Number of Questions selectors in the AI Quiz form.
     - *Evidence*: Fixed in `frontend/src/app/quiz/page.tsx` (single selector in Row 3).
+
+## SEO & GEO Audit Findings
+23. **[COMPLETED]** Missing `sitemap.xml` and `robots.txt` (`frontend/src/app/sitemap.ts`, `frontend/src/app/robots.ts`).
+24. **[COMPLETED]** Missing JSON-LD Structured Data (`SoftwareApplication`) on `frontend/src/app/page.tsx`.
+25. **[COMPLETED]** Public landing page (`frontend/src/app/page.tsx`) updated with semantic `<section>`/`<h2>` headings, FAQ block, and contextual internal links.
+26. **[PENDING] [Medium]** Authenticated/auth routes (`/login`, `/register`) lack page-specific `metadata` titles/descriptions.
+27. **[EXTERNAL] [Low/External]** Backlinks (`Links: F` in SEOoptimer) — requires external off-page submissions (GitHub README link, hackathon showcase, Product Hunt, Devpost, LinkedIn) rather than code changes.

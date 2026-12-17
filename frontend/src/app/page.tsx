@@ -35,6 +35,21 @@ export default function HomePage() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#09090b] text-zinc-100">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify({
+            '@context': 'https://schema.org',
+            '@type': 'SoftwareApplication',
+            name: 'MindForge AI',
+            applicationCategory: 'EducationalApplication',
+            operatingSystem: 'Web',
+            description:
+              'Adaptive AI learning platform that diagnoses student misconceptions, traces prerequisite knowledge gaps, delivers multilingual Gemini explanations, and adapts daily study plans.',
+            url: 'https://frontend-two-chi-cbbg7s5f68.vercel.app',
+          }),
+        }}
+      />
       {/* Top Bar */}
       <header className="border-b border-zinc-800/80 bg-[#09090b]/95 sticky top-0 z-30">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
@@ -151,40 +166,82 @@ export default function HomePage() {
         </div>
 
         {/* 3-Column Workflow Strip */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 pt-6 border-t border-zinc-800/80">
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
-              <CheckCircle2 className="w-4 h-4 text-orange-400" />
-              Diagnose &amp; Trace
+        <section aria-labelledby="workflow-heading" className="pt-6 border-t border-zinc-800/80 space-y-5">
+          <h2 id="workflow-heading" className="text-lg font-bold text-zinc-100">
+            How MindForge AI Works: Diagnose → Trace → Explain → Plan → Adapt
+          </h2>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
+                <CheckCircle2 className="w-4 h-4 text-orange-400" />
+                Diagnose &amp; Trace
+              </div>
+              <p className="text-xs text-zinc-400 leading-relaxed">
+                Every wrong option maps to a specific misconception. We walk your{' '}
+                <Link href="/knowledge-graph" className="text-orange-400 hover:underline">
+                  prerequisite graph
+                </Link>{' '}
+                backwards to find the earliest missing concept.
+              </p>
             </div>
-            <p className="text-xs text-zinc-400 leading-relaxed">
-              Every wrong option maps to a specific misconception. We walk your prerequisite graph
-              backwards to find the earliest missing concept.
-            </p>
-          </div>
 
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
-              <GitBranch className="w-4 h-4 text-purple-400" />
-              Explain in Your Language
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
+                <GitBranch className="w-4 h-4 text-purple-400" />
+                Explain in Your Language
+              </div>
+              <p className="text-xs text-zinc-400 leading-relaxed">
+                Get 9-part explanations grounded in your uploaded PDFs in English, Telugu, or Hindi
+                via our{' '}
+                <Link href="/assistant" className="text-orange-400 hover:underline">
+                  AI Study Assistant
+                </Link>
+                .
+              </p>
             </div>
-            <p className="text-xs text-zinc-400 leading-relaxed">
-              Get 9-part explanations grounded in your uploaded PDFs in English, Telugu, or Hindi,
-              cached for instant review.
-            </p>
-          </div>
 
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
-              <CalendarClock className="w-4 h-4 text-emerald-400" />
-              Plan &amp; Adapt
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
+                <CalendarClock className="w-4 h-4 text-emerald-400" />
+                Plan &amp; Adapt
+              </div>
+              <p className="text-xs text-zinc-400 leading-relaxed">
+                Bayesian Knowledge Tracing updates after every{' '}
+                <Link href="/quiz" className="text-orange-400 hover:underline">
+                  adaptive quiz
+                </Link>{' '}
+                and automatically reprioritizes your{' '}
+                <Link href="/planner" className="text-orange-400 hover:underline">
+                  daily study schedule
+                </Link>
+                .
+              </p>
             </div>
-            <p className="text-xs text-zinc-400 leading-relaxed">
-              Bayesian Knowledge Tracing updates after every question and automatically reprioritizes
-              your daily study schedule.
-            </p>
           </div>
-        </div>
+        </section>
+
+        {/* Concise GEO FAQ Section */}
+        <section aria-labelledby="faq-heading" className="pt-6 border-t border-zinc-800/80 space-y-4">
+          <h2 id="faq-heading" className="text-lg font-bold text-zinc-100">
+            Frequently Asked Questions
+          </h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            <div className="glass-card p-4 space-y-1">
+              <h3 className="font-semibold text-zinc-100">How does MindForge AI detect misconceptions?</h3>
+              <p className="text-zinc-400 leading-relaxed">
+                Each incorrect quiz option is mapped to a specific conceptual error and paired with your
+                confidence rating to separate careless slips from recurring misconceptions.
+              </p>
+            </div>
+            <div className="glass-card p-4 space-y-1">
+              <h3 className="font-semibold text-zinc-100">How does Bayesian Knowledge Tracing (BKT) work?</h3>
+              <p className="text-zinc-400 leading-relaxed">
+                BKT updates your topic mastery probability after every question using slip, guess, and
+                learning-transition parameters, then adapts your daily study plan.
+              </p>
+            </div>
+          </div>
+        </section>
       </main>
     </div>
   );
