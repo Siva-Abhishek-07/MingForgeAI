@@ -57,6 +57,11 @@ export default function StudentDashboardPage() {
   async function handleSaveExam(e: React.FormEvent) {
     e.preventDefault();
     if (!examSubject.trim() || !examDateInput) return;
+    const todayLocal = new Date().toLocaleDateString('en-CA');
+    if (examDateInput < todayLocal) {
+      setError('Exam date cannot be in the past.');
+      return;
+    }
     try {
       setSavingExam(true);
       if (editingExamId) {
@@ -324,6 +329,7 @@ export default function StudentDashboardPage() {
                     <input
                       type="date"
                       required
+                      min={new Date().toLocaleDateString('en-CA')}
                       value={examDateInput}
                       onChange={(e) => setExamDateInput(e.target.value)}
                       className="w-full px-3 py-1.5 rounded-lg border text-xs"
