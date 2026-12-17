@@ -564,6 +564,36 @@ export default function QuizPage() {
               </div>
             </div>
 
+            {/* Numbered Question Navigator (Assessment Mode only) */}
+            {quiz.quizType === 'assessment' && (
+              <div className="glass-card p-3 flex flex-wrap items-center gap-1.5">
+                {questions.map((qItem, qIdx) => {
+                  const isAnswered = Boolean(assessmentAnswers[qItem._id]?.selectedAnswer);
+                  const isCurrent = qIdx === currentIdx;
+                  return (
+                    <button
+                      key={qItem._id}
+                      type="button"
+                      onClick={() => {
+                        setCurrentIdx(qIdx);
+                        setSelectedOption(assessmentAnswers[qItem._id]?.selectedAnswer || '');
+                        setConfidence(assessmentAnswers[qItem._id]?.confidenceLevel || 3);
+                      }}
+                      className={`w-8 h-8 rounded-lg text-xs font-bold border transition cursor-pointer ${
+                        isCurrent
+                          ? 'bg-orange-500 border-orange-500 text-white'
+                          : isAnswered
+                          ? 'bg-purple-500/20 border-purple-500/50 text-purple-300'
+                          : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {qIdx + 1}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
             {/* Question Card */}
             <div className="glass-card p-6 space-y-5">
               <h2 className="text-lg font-bold text-slate-100 leading-snug">
@@ -690,6 +720,8 @@ export default function QuizPage() {
                       >
                         {submitting
                           ? 'Grading...'
+                          : currentIdx === questions.length - 1
+                          ? `Finish Assessment (${Object.keys(assessmentAnswers).length}/${questions.length})`
                           : `Submit Assessment (${Object.keys(assessmentAnswers).length}/${questions.length})`}
                       </button>
                     </div>

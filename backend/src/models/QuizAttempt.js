@@ -8,6 +8,7 @@ const quizAttemptSchema = new mongoose.Schema(
     conceptId: { type: mongoose.Schema.Types.ObjectId, ref: 'Concept' },
     topicName: { type: String, default: 'Full Subject' },
     mode: { type: String, enum: ['topic', 'subject', 'timed', 'diagnostic'], default: 'topic' },
+    quizType: { type: String, enum: ['practice', 'assessment'], default: 'practice' },
     difficulty: { type: String, enum: ['Beginner', 'Intermediate', 'Advanced'], default: 'Intermediate' },
     timeLimitSeconds: { type: Number, default: 0 },
     timeSpentSeconds: { type: Number, default: 0 },

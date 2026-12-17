@@ -16,7 +16,8 @@ async function uploadMaterial(req, res, next) {
       return res.status(400).json({ error: 'Subject name is required.' });
     }
 
-    let subject = await Subject.findOne({ name: new RegExp(`^${subjectName.trim()}$`, 'i') });
+    const escapedSubject = subjectName.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    let subject = await Subject.findOne({ name: new RegExp(`^${escapedSubject}$`, 'i') });
     if (!subject) {
       subject = await Subject.create({
         name: subjectName.trim(),
@@ -97,7 +98,7 @@ async function deleteMaterial(req, res, next) {
     if (!material) {
       return res.status(404).json({ error: 'Study material not found.' });
     }
-    if (String(material.userId) !== String(req.user._id) && !material.isDemo) {
+    if (material.isDemo || String(material.userId) !== String(req.user._id)) {
       return res.status(403).json({ error: 'Not authorized to delete this material.' });
     }
     await material.deleteOne();

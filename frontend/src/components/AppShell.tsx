@@ -150,7 +150,7 @@ export function AppShell({
                   key={item.href}
                   href={item.href}
                   onClick={() => setMobileOpen(false)}
-                  className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all ${
+                  className={`flex items-center gap-3 px-3.5 py-2.5 min-h-[44px] rounded-xl text-sm font-medium transition-all ${
                     active
                       ? 'bg-gradient-to-r from-orange-500/20 to-purple-500/15 text-orange-300 border border-orange-500/30 shadow-sm'
                       : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/50'

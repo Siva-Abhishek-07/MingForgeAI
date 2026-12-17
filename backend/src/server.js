@@ -4,6 +4,7 @@ const cors = require('cors');
 const { connectDB, getDbMode } = require('./config/db');
 const { isGeminiConfigured, getGeminiModel } = require('./config/gemini');
 const { errorHandler } = require('./middleware/errorHandler');
+const { createRateLimiter } = require('./middleware/rateLimit');
 const { seedDemoData } = require('./services/demoSeedService');
 
 const authRoutes = require('./routes/authRoutes');
@@ -17,10 +18,25 @@ const teacherRoutes = require('./routes/teacherRoutes');
 const demoRoutes = require('./routes/demoRoutes');
 
 const app = express();
+app.disable('x-powered-by');
+
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  next();
+});
+
+const allowedOrigins = process.env.FRONTEND_URL
+  ? [process.env.FRONTEND_URL.trim(), 'http://localhost:3000']
+  : process.env.NODE_ENV === 'production'
+  ? []
+  : '*';
 
 app.use(
   cors({
-    origin: process.env.FRONTEND_URL ? [process.env.FRONTEND_URL, 'http://localhost:3000'] : '*',
+    origin: allowedOrigins,
     credentials: true,
   })
 );
@@ -37,15 +53,18 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-app.use('/api/auth', authRoutes);
+const authLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 40 });
+const aiLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 20 });
+
+app.use('/api/auth', authLimiter, authRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/materials', materialRoutes);
-app.use('/api/quizzes', quizRoutes);
+app.use('/api/quizzes', aiLimiter, quizRoutes);
 app.use('/api/mastery', masteryRoutes);
-app.use('/api/ai', aiRoutes);
+app.use('/api/ai', aiLimiter, aiRoutes);
 app.use('/api/planner', plannerRoutes);
 app.use('/api/teacher', teacherRoutes);
-app.use('/api/demo', demoRoutes);
+app.use('/api/demo', authLimiter, demoRoutes);
 
 app.use(errorHandler);
 

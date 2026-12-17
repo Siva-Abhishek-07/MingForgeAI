@@ -12,6 +12,19 @@ const { tracePrerequisiteGap } = require('../services/prerequisiteService');
 const { generateOrAdaptStudyPlan } = require('../services/plannerService');
 const { recordStudyActivity, extractTimezoneOffset } = require('../services/streakService');
 
+function sanitizeQuestionForAssessment(q) {
+  const obj = q.toObject ? q.toObject() : { ...q };
+  return {
+    _id: obj._id,
+    subjectId: obj.subjectId,
+    conceptId: obj.conceptId,
+    conceptName: obj.conceptName,
+    questionText: obj.questionText,
+    difficulty: obj.difficulty,
+    options: (obj.options || []).map((o) => ({ key: o.key, text: o.text })),
+  };
+}
+
 async function generateQuiz(req, res, next) {
   try {
     const {
@@ -20,6 +33,7 @@ async function generateQuiz(req, res, next) {
       materialId,
       difficulty = 'Intermediate',
       mode = 'topic',
+      quizType = 'practice',
       count = 10,
     } = req.body;
 
@@ -123,6 +137,7 @@ async function generateQuiz(req, res, next) {
       conceptId: concept._id,
       topicName: mode === 'subject' ? `Full Subject: ${subject.name}` : concept.name,
       mode,
+      quizType: quizType === 'assessment' ? 'assessment' : 'practice',
       difficulty,
       timeLimitSeconds,
       questionIds: questions.map((q) => q._id),
@@ -130,9 +145,14 @@ async function generateQuiz(req, res, next) {
       generationSource,
     });
 
+    const safeQuestions =
+      attempt.quizType === 'assessment'
+        ? questions.map(sanitizeQuestionForAssessment)
+        : questions;
+
     res.status(201).json({
       quiz: attempt,
-      questions,
+      questions: safeQuestions,
     });
   } catch (err) {
     next(err);
@@ -295,9 +315,193 @@ async function submitAnswer(req, res, next) {
   }
 }
 
+async function submitAssessment(req, res, next) {
+  try {
+    const quiz = await QuizAttempt.findById(req.params.id);
+    if (!quiz) return res.status(404).json({ error: 'Quiz attempt not found.' });
+    if (String(quiz.userId) !== String(req.user._id)) {
+      return res.status(403).json({ error: 'Not authorized to submit this assessment.' });
+    }
+    if (quiz.status === 'completed') {
+      return res.status(409).json({ error: 'This assessment has already been submitted.' });
+    }
+
+    const { answers = [], timeSpentSeconds = 0 } = req.body || {};
+    const questions = await Question.find({ _id: { $in: quiz.questionIds } });
+    const questionMap = new Map(questions.map((q) => [String(q._id), q]));
+    const answerByQId = new Map(
+      (Array.isArray(answers) ? answers : []).map((a) => [String(a.questionId), a])
+    );
+
+    const results = [];
+    let correctCount = 0;
+    let incorrectCount = 0;
+    let unansweredCount = 0;
+    let answeredCount = 0;
+
+    const confBuckets = {
+      4: { label: 'Very Confident', correct: 0, total: 0 },
+      3: { label: 'Somewhat Confident', correct: 0, total: 0 },
+      2: { label: 'Not Sure', correct: 0, total: 0 },
+      1: { label: 'Guessing', correct: 0, total: 0 },
+    };
+    const learningInsights = [];
+
+    for (const q of questions) {
+      const submitted = answerByQId.get(String(q._id));
+      if (!submitted || !submitted.selectedAnswer) {
+        unansweredCount += 1;
+        results.push({
+          questionId: q._id,
+          questionText: q.questionText,
+          conceptName: q.conceptName,
+          selectedAnswer: null,
+          correctAnswer: q.correctAnswer,
+          isCorrect: false,
+          unanswered: true,
+          explanation: q.explanation,
+        });
+        continue;
+      }
+
+      answeredCount += 1;
+      const isCorrect = q.correctAnswer === submitted.selectedAnswer;
+      if (isCorrect) correctCount += 1;
+      else incorrectCount += 1;
+
+      const confidence = Math.min(4, Math.max(1, Number(submitted.confidenceLevel) || 3));
+      confBuckets[confidence].total += 1;
+      if (isCorrect) confBuckets[confidence].correct += 1;
+
+      if (confidence >= 3 && !isCorrect) {
+        learningInsights.push({
+          type: 'potential_misconception',
+          conceptName: q.conceptName,
+          message: `High confidence + incorrect on "${q.conceptName}": potential misconception or overconfidence.`,
+        });
+      } else if (confidence <= 2 && isCorrect) {
+        learningInsights.push({
+          type: 'needs_reinforcement',
+          conceptName: q.conceptName,
+          message: `Low confidence + correct on "${q.conceptName}": knowledge may need reinforcement.`,
+        });
+      } else if (confidence >= 3 && isCorrect) {
+        learningInsights.push({
+          type: 'demonstrated_strength',
+          conceptName: q.conceptName,
+          message: `High confidence + correct on "${q.conceptName}": demonstrated strength.`,
+        });
+      } else {
+        learningInsights.push({
+          type: 'knowledge_gap',
+          conceptName: q.conceptName,
+          message: `Low confidence + incorrect on "${q.conceptName}": possible knowledge gap.`,
+        });
+      }
+      const chosenOption = q.options.find((o) => o.key === submitted.selectedAnswer);
+      const misconceptionLabel = isCorrect ? '' : chosenOption?.misconceptionLabel || 'Conceptual misunderstanding';
+
+      const bktResult = await updateTopicMastery({
+        userId: req.user._id,
+        subjectId: q.subjectId,
+        conceptId: q.conceptId,
+        isCorrect,
+        confidence,
+      });
+
+      await StudentAnswer.create({
+        userId: req.user._id,
+        quizAttemptId: quiz._id,
+        questionId: q._id,
+        conceptId: q.conceptId,
+        selectedAnswer: submitted.selectedAnswer,
+        correctAnswer: q.correctAnswer,
+        isCorrect,
+        confidenceLevel: confidence,
+        misconceptionLabel,
+        masteryBefore: bktResult.masteryBefore,
+        masteryAfter: bktResult.masteryAfter,
+      });
+
+      if (!isCorrect) {
+        await recordMisconception({
+          userId: req.user._id,
+          subjectId: q.subjectId,
+          conceptId: q.conceptId,
+          conceptName: q.conceptName,
+          questionId: q._id,
+          selectedAnswer: submitted.selectedAnswer,
+          correctAnswer: q.correctAnswer,
+          misconceptionLabel,
+          confidenceLevel: confidence,
+        });
+      }
+
+      results.push({
+        questionId: q._id,
+        questionText: q.questionText,
+        conceptName: q.conceptName,
+        selectedAnswer: submitted.selectedAnswer,
+        correctAnswer: q.correctAnswer,
+        isCorrect,
+        unanswered: false,
+        confidenceLevel: confidence,
+        misconceptionLabel,
+        explanation: q.explanation,
+        masteryBefore: bktResult.masteryBefore,
+        masteryAfter: bktResult.masteryAfter,
+      });
+    }
+
+    quiz.answeredCount = answeredCount;
+    quiz.correctCount = correctCount;
+    quiz.scorePercentage = Math.round((correctCount / Math.max(1, quiz.totalQuestions)) * 100);
+    if (timeSpentSeconds) quiz.timeSpentSeconds = Number(timeSpentSeconds);
+    quiz.status = 'completed';
+    quiz.completedAt = new Date();
+    await quiz.save();
+
+    await generateOrAdaptStudyPlan(
+      req.user._id,
+      `Adapted after ${quiz.topicName} assessment (${quiz.scorePercentage}% score)`
+    );
+    await recordStudyActivity(req.user._id, extractTimezoneOffset(req)).catch(() => null);
+
+    const confidenceAnalytics = [4, 3, 2, 1].map((lvl) => {
+      const b = confBuckets[lvl];
+      return {
+        level: lvl,
+        label: b.label,
+        correctAnswers: b.correct,
+        incorrectAnswers: b.total - b.correct,
+        totalAnswers: b.total,
+        accuracyPercentage: b.total > 0 ? Math.round((b.correct / b.total) * 100) : 0,
+      };
+    });
+
+    res.json({
+      quizProgress: {
+        answeredCount: quiz.answeredCount,
+        totalQuestions: quiz.totalQuestions,
+        correctCount: quiz.correctCount,
+        incorrectCount,
+        unansweredCount,
+        scorePercentage: quiz.scorePercentage,
+        status: quiz.status,
+      },
+      confidenceAnalytics,
+      learningInsights,
+      results,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   generateQuiz,
   getQuizzes,
   getQuizById,
   submitAnswer,
+  submitAssessment,
 };

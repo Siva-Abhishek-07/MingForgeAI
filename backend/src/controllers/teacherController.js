@@ -80,6 +80,9 @@ async function getAnalytics(req, res, next) {
 async function reviewApproval(req, res, next) {
   try {
     const { status, correctedMisconception, reviewerNotes } = req.body;
+    if (status && !['pending', 'approved', 'corrected', 'rejected'].includes(status)) {
+      return res.status(400).json({ error: 'Invalid approval status.' });
+    }
     const item = await TeacherApproval.findById(req.params.id);
     if (!item) return res.status(404).json({ error: 'Approval item not found.' });
 

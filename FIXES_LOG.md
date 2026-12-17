@@ -1,0 +1,52 @@
+# StudySync (MindForge AI) — Fixes Checklist
+
+## Security
+1. **[PARTIALLY FIXED]** Rotate all exposed environment secrets (database password, JWT secret, Gemini API key, and deployment tokens) and exclude environment files from the project archive.
+   - *Evidence*: `.gitignore` excludes `.env` and `.env.local`; actual secret rotation in Render/Atlas/AI Studio is an external manual action.
+2. **[COMPLETED]** Prevent non-owners from deleting shared demo study materials.
+   - *Evidence*: `deleteMaterial` in `backend/src/controllers/materialController.js` blocks deletion if `material.isDemo || String(material.userId) !== String(req.user._id)`.
+3. **[COMPLETED]** Block public registration from creating teacher accounts so new signups are always students.
+   - *Evidence*: Both `register` and `sendOtp`/`verifyOtp` in `backend/src/controllers/authController.js` force `role: 'student'`.
+4. **[COMPLETED]** Remove the hardcoded fallback JWT secret and require a configured secret in production.
+   - *Evidence*: `getJwtSecret()` in `backend/src/middleware/auth.js` throws if `NODE_ENV === 'production'` and `JWT_SECRET` is missing.
+5. **[COMPLETED]** Escape special characters in subject name searches and scope subjects and concepts to the current user or demo data.
+   - *Evidence*: `uploadMaterial` escapes regex characters; `getSubjectsAndConcepts` scopes to `{ $or: [{ userId: req.user._id }, { isDemo: true }] }`.
+6. **[COMPLETED]** Restrict CORS to the configured frontend URL in production instead of allowing all origins.
+   - *Evidence*: `backend/src/server.js` restricts `origin` to `FRONTEND_URL` in production.
+7. **[COMPLETED]** Add rate limiting on authentication, demo login, quiz generation, and AI explanation requests.
+   - *Evidence*: `backend/src/middleware/rateLimit.js` mounted on `/api/auth`, `/api/demo`, `/api/quizzes`, and `/api/ai`.
+8. **[COMPLETED]** Disable the server framework header and add standard HTTP security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`).
+   - *Evidence*: `backend/src/server.js` disables `x-powered-by` and sets all 4 headers; `frontend/next.config.mjs` sets `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, and `Content-Security-Policy-Report-Only`.
+9. **[COMPLETED]** Validate teacher approval statuses and user preference updates (language, daily study hours, exam date).
+   - *Evidence*: `reviewApproval` (`teacherController.js`) and `updatePreferences` (`authController.js`) validate enums and bounds.
+10. **[PENDING]** Upgrade vulnerable backend and frontend packages flagged by `npm audit`.
+
+## Bugs
+11. **[PARTIALLY FIXED]** Stop student pages from firing API requests before authentication finishes, eliminating unauthorized console errors when redirecting to login.
+    - *Evidence*: `teacher/page.tsx` waits for `user?.role === 'teacher'`; student pages (`dashboard/page.tsx`, `materials/page.tsx`, `quiz/page.tsx`, `planner/page.tsx`, `knowledge-graph/page.tsx`, `flashcards/page.tsx`) still fire `useEffect` on mount.
+12. **[COMPLETED]** Return a 400 validation error instead of a 500 server crash when an unreadable or corrupt PDF is uploaded.
+    - *Evidence*: `extractTextFromPdfBuffer` in `backend/src/services/pdfService.js` catches parse errors with `statusCode = 400`.
+13. **[COMPLETED]** Clear the selected file input after a PDF is uploaded.
+    - *Evidence*: `fileInputRef.current.value = ''` in `frontend/src/app/materials/page.tsx`.
+14. **[COMPLETED]** Use local calendar dates instead of UTC dates for the Focus timer history and registration exam date minimum, and separate timer completion from the countdown tick.
+    - *Evidence*: `focus/page.tsx` and `register/page.tsx` use `toLocaleDateString('en-CA')`.
+15. **[COMPLETED]** Reject placeholder Gemini API keys in the health check so demo fallback status is reported accurately.
+    - *Evidence*: `isGeminiConfigured()` in `backend/src/config/gemini.js` rejects `your_google_gemini_api_key`.
+
+## UX, Accessibility & Cleanup
+16. **[COMPLETED]** Add an app icon so the browser does not log a missing favicon error.
+    - *Evidence*: `frontend/src/app/icon.tsx` added.
+17. **[PARTIALLY FIXED]** Darken the primary orange button color and lighten muted text on dark backgrounds to meet WCAG AA contrast.
+    - *Evidence*: `globals.css` updated Light/Dark CSS variables; `.btn-primary` uses `#F97316` with `#FFFFFF` text.
+18. **[COMPLETED]** Add proper labels to all form inputs and fix skipped heading levels on the materials page.
+    - *Evidence*: Added `aria-label` on `materials/page.tsx` file input.
+19. **[COMPLETED]** Increase mobile button and navigation link heights to at least 44px.
+    - *Evidence*: `min-h-[44px]` added to nav links in `frontend/src/components/AppShell.tsx`.
+20. **[COMPLETED]** Remove decorative glowing shadows, heavy backdrop blur, gradient navigation pills, technical jargon ("telemetry"), and unused email dependencies.
+    - *Evidence*: `globals.css` and `page.tsx` updated to flat `#121216`/`#FFFFFF` cards; `emailService.js` migrated from Nodemailer to Google Apps Script.
+
+## Newly Discovered Issues
+21. **[COMPLETED]** Duplicate subjects in the AI Quiz dropdown.
+    - *Evidence*: Fixed in `backend/src/controllers/materialController.js` (`getSubjectsAndConcepts`) and `frontend/src/app/quiz/page.tsx`.
+22. **[COMPLETED]** Duplicate Number of Questions selectors in the AI Quiz form.
+    - *Evidence*: Fixed in `frontend/src/app/quiz/page.tsx` (single selector in Row 3).

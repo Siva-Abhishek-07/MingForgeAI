@@ -19,7 +19,7 @@ export default function RegisterPage() {
     password: '',
     confirmPassword: '',
     subjects: 'Data Structures & Algorithms, Database Management Systems',
-    examDate: new Date(Date.now() + 21 * 86400000).toISOString().split('T')[0],
+    examDate: new Date(Date.now() + 21 * 86400000).toLocaleDateString('en-CA'),
     availableStudyHoursPerDay: 3,
     preferredLanguage: 'English',
   });
@@ -240,7 +240,7 @@ export default function RegisterPage() {
                 <label className="block text-xs font-medium text-slate-300 mb-1">Target Exam Date</label>
                 <input
                   type="date"
-                  min={new Date().toISOString().split('T')[0]}
+                  min={new Date().toLocaleDateString('en-CA')}
                   value={form.examDate}
                   onChange={(e) => setForm({ ...form, examDate: e.target.value })}
                   className="w-full px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-sm"

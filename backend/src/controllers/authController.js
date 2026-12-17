@@ -97,10 +97,10 @@ async function register(req, res, next) {
           .filter(Boolean);
 
     const user = await User.create({
-      name: name.trim(),
-      email: email.toLowerCase().trim(),
+      name: cleanName,
+      email: cleanEmail,
       passwordHash,
-      role: role === 'teacher' ? 'teacher' : 'student',
+      role: 'student',
       subjects: parsedSubjects.length ? parsedSubjects : ['Data Structures & Algorithms'],
       examDate: examDate ? new Date(examDate) : new Date(Date.now() + 21 * 86400000),
       availableStudyHoursPerDay: Number(availableStudyHoursPerDay) || 3,
@@ -161,10 +161,29 @@ async function updatePreferences(req, res, next) {
   try {
     const { preferredLanguage, availableStudyHoursPerDay, examDate, subjects } = req.body;
     const user = await User.findById(req.user._id);
-    if (preferredLanguage) user.preferredLanguage = preferredLanguage;
-    if (availableStudyHoursPerDay) user.availableStudyHoursPerDay = Number(availableStudyHoursPerDay);
-    if (examDate) user.examDate = new Date(examDate);
-    if (Array.isArray(subjects)) user.subjects = subjects;
+    if (preferredLanguage !== undefined) {
+      if (!['English', 'Telugu', 'Hindi'].includes(preferredLanguage)) {
+        return res.status(400).json({ error: 'Preferred language must be English, Telugu, or Hindi.' });
+      }
+      user.preferredLanguage = preferredLanguage;
+    }
+    if (availableStudyHoursPerDay !== undefined) {
+      const hrs = Number(availableStudyHoursPerDay);
+      if (Number.isNaN(hrs) || hrs < 0.5 || hrs > 16) {
+        return res.status(400).json({ error: 'Available study hours must be between 0.5 and 16.' });
+      }
+      user.availableStudyHoursPerDay = hrs;
+    }
+    if (examDate !== undefined) {
+      const parsed = new Date(examDate);
+      if (Number.isNaN(parsed.getTime())) {
+        return res.status(400).json({ error: 'Invalid exam date.' });
+      }
+      user.examDate = parsed;
+    }
+    if (Array.isArray(subjects)) {
+      user.subjects = subjects.map((s) => String(s).trim()).filter(Boolean);
+    }
     await user.save();
 
     res.json({ user: sanitizeUser(user) });

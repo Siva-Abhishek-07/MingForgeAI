@@ -20,7 +20,7 @@ export default function FocusModePage() {
   const [selectedTaskId, setSelectedTaskId] = useState<string>('');
 
   useEffect(() => {
-    const todayKey = new Date().toISOString().split('T')[0];
+    const todayKey = new Date().toLocaleDateString('en-CA');
     const saved = localStorage.getItem(`mindforge_focus_${todayKey}`);
     if (saved) {
       const parsed = JSON.parse(saved);
@@ -48,7 +48,7 @@ export default function FocusModePage() {
             const nextMinutes = focusMinutesToday + studyMinutes;
             setSessionsToday(nextSessions);
             setFocusMinutesToday(nextMinutes);
-            const todayKey = new Date().toISOString().split('T')[0];
+            const todayKey = new Date().toLocaleDateString('en-CA');
             localStorage.setItem(
               `mindforge_focus_${todayKey}`,
               JSON.stringify({ sessions: nextSessions, minutes: nextMinutes })

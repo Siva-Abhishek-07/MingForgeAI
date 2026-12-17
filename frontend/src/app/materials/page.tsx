@@ -1,12 +1,15 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { FileUp, FileText, Trash2, Sparkles, Tag, AlertCircle } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { LoadingCard, ErrorBanner, EmptyState } from '@/components/StatusStates';
+import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/lib/api';
 
 export default function MaterialsPage() {
+  const { user } = useAuth();
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [materials, setMaterials] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
@@ -32,8 +35,10 @@ export default function MaterialsPage() {
   }
 
   useEffect(() => {
-    loadMaterials();
-  }, []);
+    if (user?.role === 'student') {
+      loadMaterials();
+    }
+  }, [user?.role]);
 
   async function handleUpload(e: React.FormEvent) {
     e.preventDefault();
@@ -59,6 +64,7 @@ export default function MaterialsPage() {
       setUploadMsg('PDF uploaded, text extracted, and topics indexed successfully!');
       setTitle('');
       setFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
       await loadMaterials();
     } catch (err: any) {
       setError(err.message || 'Upload failed');
@@ -138,7 +144,9 @@ export default function MaterialsPage() {
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
             <input
+              ref={fileInputRef}
               type="file"
+              aria-label="Upload PDF study material"
               accept=".pdf,application/pdf"
               onChange={(e) => setFile(e.target.files?.[0] || null)}
               className="text-xs text-slate-300 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-slate-800 file:text-orange-300 hover:file:bg-slate-700"

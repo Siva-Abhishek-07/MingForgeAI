@@ -2,7 +2,13 @@ const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 
 function getJwtSecret() {
-  return process.env.JWT_SECRET || 'mindforge_dev_fallback_secret_change_in_prod';
+  if (process.env.JWT_SECRET && process.env.JWT_SECRET.trim()) {
+    return process.env.JWT_SECRET.trim();
+  }
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('JWT_SECRET must be configured in production.');
+  }
+  return 'mindforge_dev_fallback_secret_change_in_prod';
 }
 
 async function authenticate(req, res, next) {
