@@ -8,6 +8,12 @@ const userSchema = new mongoose.Schema(
     role: { type: String, enum: ['student', 'teacher'], default: 'student', index: true },
     subjects: [{ type: String, trim: true }],
     examDate: { type: Date },
+    exams: [
+      {
+        subjectName: { type: String, required: true, trim: true },
+        examDate: { type: Date, required: true },
+      },
+    ],
     availableStudyHoursPerDay: { type: Number, default: 3, min: 0.5, max: 16 },
     preferredLanguage: { type: String, enum: ['English', 'Telugu', 'Hindi'], default: 'English' },
     studyStreak: { type: Number, default: 1 },

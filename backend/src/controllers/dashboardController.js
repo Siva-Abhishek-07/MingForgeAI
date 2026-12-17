@@ -144,15 +144,27 @@ async function getStudentDashboard(req, res, next) {
     // Today's study plan (Day 1 or uncompleted)
     const todaysTasks = (plan?.tasks || []).filter((t) => t.dayNumber === 1 || !t.completed).slice(0, 4);
 
-    // Upcoming exams
-    const upcomingExams = subjects
+    // Upcoming exams (user's saved exams + subject exam dates)
+    const userExams = (req.user.exams || []).map((ex) => ({
+      _id: ex._id,
+      subject: ex.subjectName,
+      examDate: ex.examDate,
+      daysLeft: Math.max(0, Math.ceil((new Date(ex.examDate) - Date.now()) / 86400000)),
+      isCustom: true,
+    }));
+
+    const subjectExams = subjects
       .filter((s) => s.examDate)
       .map((s) => ({
         subject: s.name,
         examDate: s.examDate,
         daysLeft: Math.max(0, Math.ceil((new Date(s.examDate) - Date.now()) / 86400000)),
-      }))
-      .sort((a, b) => a.daysLeft - b.daysLeft);
+        isCustom: false,
+      }));
+
+    const upcomingExams = (userExams.length > 0 ? userExams : subjectExams).sort(
+      (a, b) => a.daysLeft - b.daysLeft
+    );
 
     if (upcomingExams.length === 0 && req.user.examDate) {
       upcomingExams.push({

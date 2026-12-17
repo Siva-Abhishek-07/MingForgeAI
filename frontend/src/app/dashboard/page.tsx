@@ -12,6 +12,9 @@ import {
   CheckCircle2,
   BookOpen,
   TrendingUp,
+  Plus,
+  Pencil,
+  Trash2,
 } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { LoadingCard, ErrorBanner } from '@/components/StatusStates';
@@ -27,6 +30,12 @@ export default function StudentDashboardPage() {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+
+  const [showExamForm, setShowExamForm] = useState(false);
+  const [editingExamId, setEditingExamId] = useState<string | null>(null);
+  const [examSubject, setExamSubject] = useState('');
+  const [examDateInput, setExamDateInput] = useState('');
+  const [savingExam, setSavingExam] = useState(false);
 
   async function loadDashboard() {
     try {
@@ -44,6 +53,43 @@ export default function StudentDashboardPage() {
   useEffect(() => {
     loadDashboard();
   }, []);
+
+  async function handleSaveExam(e: React.FormEvent) {
+    e.preventDefault();
+    if (!examSubject.trim() || !examDateInput) return;
+    try {
+      setSavingExam(true);
+      if (editingExamId) {
+        await apiFetch(`/auth/exams/${editingExamId}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ subjectName: examSubject.trim(), examDate: examDateInput }),
+        });
+      } else {
+        await apiFetch('/auth/exams', {
+          method: 'POST',
+          body: JSON.stringify({ subjectName: examSubject.trim(), examDate: examDateInput }),
+        });
+      }
+      setShowExamForm(false);
+      setEditingExamId(null);
+      setExamSubject('');
+      setExamDateInput('');
+      await loadDashboard();
+    } catch (err: any) {
+      setError(err.message || 'Failed to save exam');
+    } finally {
+      setSavingExam(false);
+    }
+  }
+
+  async function handleDeleteExam(examId: string) {
+    try {
+      await apiFetch(`/auth/exams/${examId}`, { method: 'DELETE' });
+      await loadDashboard();
+    } catch (err: any) {
+      setError(err.message || 'Failed to delete exam');
+    }
+  }
 
   return (
     <AppShell requiredRole="student">
@@ -245,25 +291,107 @@ export default function StudentDashboardPage() {
               </div>
 
               <div className="glass-card p-5 space-y-3">
-                <h2 className="font-bold text-sm flex items-center gap-2">
-                  <Calendar className="w-4 h-4 text-purple-400" />
-                  Upcoming Exams
-                </h2>
+                <div className="flex items-center justify-between">
+                  <h2 className="font-bold text-sm flex items-center gap-2">
+                    <Calendar className="w-4 h-4 text-purple-400" />
+                    Upcoming Exams
+                  </h2>
+                  {!showExamForm && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingExamId(null);
+                        setExamSubject('');
+                        setExamDateInput('');
+                        setShowExamForm(true);
+                      }}
+                      className="text-xs font-semibold text-orange-400 hover:underline flex items-center gap-1 cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Add Another Exam
+                    </button>
+                  )}
+                </div>
+
+                {showExamForm && (
+                  <form onSubmit={handleSaveExam} className="p-3 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-subtle)] space-y-2.5">
+                    <input
+                      required
+                      value={examSubject}
+                      onChange={(e) => setExamSubject(e.target.value)}
+                      placeholder="Subject name (e.g., Operating Systems)"
+                      className="w-full px-3 py-1.5 rounded-lg border text-xs"
+                    />
+                    <input
+                      type="date"
+                      required
+                      value={examDateInput}
+                      onChange={(e) => setExamDateInput(e.target.value)}
+                      className="w-full px-3 py-1.5 rounded-lg border text-xs"
+                    />
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="submit"
+                        disabled={savingExam}
+                        className="btn-primary px-3 py-1.5 rounded-lg text-xs"
+                      >
+                        {savingExam ? 'Saving...' : 'Save'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowExamForm(false);
+                          setEditingExamId(null);
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-slate-800 text-xs text-slate-300 cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                )}
+
                 <div className="space-y-2.5">
                   {data.upcomingExams.map((ex: any, i: number) => (
                     <div
-                      key={i}
-                      className="flex items-center justify-between p-3 rounded-xl bg-slate-900/70 border border-slate-800"
+                      key={ex._id || i}
+                      className="flex items-center justify-between gap-2 p-3 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-subtle)]"
                     >
-                      <div>
-                        <div className="text-xs font-semibold text-slate-200">{ex.subject}</div>
-                        <div className="text-[11px] text-slate-400">
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-[var(--text-primary)] truncate">{ex.subject}</div>
+                        <div className="text-[11px] text-[var(--text-muted)]">
                           {new Date(ex.examDate).toLocaleDateString()}
                         </div>
                       </div>
-                      <span className="px-2.5 py-1 rounded-lg bg-orange-500/15 text-orange-300 text-xs font-bold">
-                        {ex.daysLeft}d left
-                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="px-2.5 py-1 rounded-lg bg-orange-500/15 text-orange-400 text-xs font-bold">
+                          {ex.daysLeft}d left
+                        </span>
+                        {ex.isCustom && ex._id && (
+                          <>
+                            <button
+                              type="button"
+                              aria-label="Edit exam"
+                              onClick={() => {
+                                setEditingExamId(ex._id);
+                                setExamSubject(ex.subject);
+                                setExamDateInput(new Date(ex.examDate).toLocaleDateString('en-CA'));
+                                setShowExamForm(true);
+                              }}
+                              className="p-1 text-[var(--text-muted)] hover:text-orange-400 cursor-pointer"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label="Delete exam"
+                              onClick={() => handleDeleteExam(ex._id)}
+                              className="p-1 text-[var(--text-muted)] hover:text-rose-400 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        )}
+                      </div>
                     </div>
                   ))}
                 </div>

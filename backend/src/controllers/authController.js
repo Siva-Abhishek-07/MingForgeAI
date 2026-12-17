@@ -31,6 +31,7 @@ function sanitizeUser(user) {
     role: user.role,
     subjects: user.subjects,
     examDate: user.examDate,
+    exams: user.exams || [],
     availableStudyHoursPerDay: user.availableStudyHoursPerDay,
     preferredLanguage: user.preferredLanguage,
     studyStreak: user.studyStreak,
@@ -387,11 +388,93 @@ async function resendOtp(req, res, next) {
   }
 }
 
+async function getExams(req, res, next) {
+  try {
+    const user = await User.findById(req.user._id).select('exams examDate subjects').lean();
+    let exams = user?.exams || [];
+    if (exams.length === 0 && user?.examDate) {
+      exams = [
+        {
+          _id: 'legacy-exam',
+          subjectName: (user.subjects && user.subjects[0]) || 'Upcoming Exam',
+          examDate: user.examDate,
+        },
+      ];
+    }
+    res.json({ exams });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function addExam(req, res, next) {
+  try {
+    const { subjectName, examDate } = req.body || {};
+    if (!subjectName || !String(subjectName).trim() || !examDate) {
+      return res.status(400).json({ error: 'subjectName and examDate are required.' });
+    }
+    const parsedDate = new Date(examDate);
+    if (Number.isNaN(parsedDate.getTime())) {
+      return res.status(400).json({ error: 'Invalid examDate.' });
+    }
+
+    const user = await User.findById(req.user._id);
+    if (!user.exams) user.exams = [];
+    user.exams.push({ subjectName: String(subjectName).trim(), examDate: parsedDate });
+    if (!user.examDate) user.examDate = parsedDate;
+    await user.save();
+
+    res.status(201).json({ exams: user.exams });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function updateExam(req, res, next) {
+  try {
+    const { subjectName, examDate } = req.body || {};
+    const user = await User.findById(req.user._id);
+    const exam = user.exams.id(req.params.examId);
+    if (!exam) return res.status(404).json({ error: 'Exam not found.' });
+
+    if (subjectName !== undefined) exam.subjectName = String(subjectName).trim();
+    if (examDate !== undefined) {
+      const parsedDate = new Date(examDate);
+      if (Number.isNaN(parsedDate.getTime())) {
+        return res.status(400).json({ error: 'Invalid examDate.' });
+      }
+      exam.examDate = parsedDate;
+    }
+    await user.save();
+    res.json({ exams: user.exams });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function deleteExam(req, res, next) {
+  try {
+    const user = await User.findById(req.user._id);
+    const exam = user.exams.id(req.params.examId);
+    if (!exam) return res.status(404).json({ error: 'Exam not found.' });
+
+    exam.deleteOne();
+    await user.save();
+    res.json({ exams: user.exams });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   register,
   login,
   getMe,
   updatePreferences,
+  getExams,
+  addExam,
+  updateExam,
+  deleteExam,
   sendOtp,
   verifyOtp,
   resendOtp,

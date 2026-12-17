@@ -4,6 +4,10 @@ const {
   login,
   getMe,
   updatePreferences,
+  getExams,
+  addExam,
+  updateExam,
+  deleteExam,
   sendOtp,
   verifyOtp,
   resendOtp,
@@ -19,5 +23,9 @@ router.post('/register', register);
 router.post('/login', login);
 router.get('/me', authenticate, getMe);
 router.patch('/preferences', authenticate, updatePreferences);
+router.get('/exams', authenticate, getExams);
+router.post('/exams', authenticate, addExam);
+router.patch('/exams/:examId', authenticate, updateExam);
+router.delete('/exams/:examId', authenticate, deleteExam);
 
 module.exports = router;
