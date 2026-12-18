@@ -48,6 +48,10 @@ export default function MaterialsPage() {
       setError('Please select a PDF file to upload.');
       return;
     }
+    if (file.size > 200 * 1024 * 1024) {
+      setError('Study material PDF size exceeds the 200 MB limit.');
+      return;
+    }
     try {
       setError('');
       setUploadMsg('');
@@ -63,7 +67,7 @@ export default function MaterialsPage() {
         body: formData,
       });
 
-      if (materialType === 'syllabus') {
+      if (materialType === 'syllabus' && file.size <= 50 * 1024 * 1024) {
         const syllabusForm = new FormData();
         syllabusForm.append('file', file);
         if (subjectName.trim()) syllabusForm.append('subjectName', subjectName.trim());
@@ -119,7 +123,7 @@ export default function MaterialsPage() {
         <form onSubmit={handleUpload} className="glass-card p-6 space-y-4">
           <div className="flex items-center gap-2 text-sm font-bold text-slate-100">
             <FileUp className="w-4 h-4 text-orange-400" />
-            Upload New PDF Study Material (Max 10 MB)
+            Upload New PDF Study Material (Max 200 MB)
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

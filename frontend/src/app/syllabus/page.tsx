@@ -95,6 +95,10 @@ export default function SyllabusExplorerPage() {
       setError('Please choose or drop a Syllabus PDF file.');
       return;
     }
+    if (file.size > 50 * 1024 * 1024) {
+      setError('Syllabus PDF size exceeds the 50 MB limit.');
+      return;
+    }
     try {
       setError('');
       setStatusMsg('');
@@ -244,7 +248,7 @@ export default function SyllabusExplorerPage() {
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-sm font-bold text-slate-100">
               <FileUp className="w-4 h-4 text-orange-400" />
-              Upload Syllabus PDF (Max 10 MB)
+              Upload Syllabus PDF (Max 50 MB)
             </div>
             <span className="text-[11px] text-slate-400">Extracts units, textbooks &amp; references</span>
           </div>
