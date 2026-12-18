@@ -10,6 +10,7 @@ const {
   computeSha256,
   validateAndFetchPdfUrl,
   savePrivatePdf,
+  readPrivatePdf,
   deletePrivatePdf,
 } = require('../services/textbookSecurityService');
 const { enqueueTextbookIngestion } = require('../services/textbookIngestionService');
@@ -393,6 +394,94 @@ async function getDiagramImage(req, res, next) {
   }
 }
 
+async function getTextbookReader(req, res, next) {
+  try {
+    const textbook = await Textbook.findById(req.params.id).select('-fileHash').lean();
+    if (!textbook) {
+      return res.status(404).json({ error: 'Textbook not found.' });
+    }
+
+    const isOwnerOrAdmin =
+      isAdminRole(req.user) ||
+      (textbook.contributorId && String(textbook.contributorId) === String(req.user._id));
+
+    if ((!textbook.isPublished || textbook.approvalStatus !== 'indexed') && !isOwnerOrAdmin) {
+      return res.status(403).json({ error: 'This textbook is not published for student reading yet.' });
+    }
+
+    const canViewPdf = textbook.accessLevel !== 'restricted_private' || isOwnerOrAdmin;
+    const hasLocalPdf = Boolean(textbook.storageKey && readPrivatePdf(textbook.storageKey));
+
+    const chapters = await TextbookChapter.find({ textbookId: textbook._id })
+      .sort({ chapterNumber: 1, startPage: 1 })
+      .lean();
+
+    const { chapterTitle, page, q } = req.query;
+    const chunkFilter = { textbookId: textbook._id };
+    if (chapterTitle) {
+      chunkFilter.chapterTitle = String(chapterTitle);
+    } else if (page && Number(page) > 0) {
+      chunkFilter.pageNumber = Number(page);
+    } else if (q && String(q).trim()) {
+      const rx = new RegExp(String(q).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      chunkFilter.$or = [{ text: rx }, { chapterTitle: rx }, { definitions: rx }];
+    }
+
+    const passages = await TextbookChunk.find(chunkFilter)
+      .sort({ pageNumber: 1, chunkIndex: 1 })
+      .limit(24)
+      .lean();
+
+    const { storageKey, ...safeTextbook } = textbook;
+    res.json({
+      textbook: safeTextbook,
+      chapters,
+      passages,
+      canViewPdf,
+      hasLocalPdf,
+      sourceUrl: canViewPdf ? textbook.sourceUrl || '' : '',
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function getTextbookPdf(req, res, next) {
+  try {
+    const textbook = await Textbook.findById(req.params.id).lean();
+    if (!textbook) {
+      return res.status(404).json({ error: 'Textbook not found.' });
+    }
+
+    const isOwnerOrAdmin =
+      isAdminRole(req.user) ||
+      (textbook.contributorId && String(textbook.contributorId) === String(req.user._id));
+
+    if ((!textbook.isPublished || textbook.approvalStatus !== 'indexed') && !isOwnerOrAdmin) {
+      return res.status(403).json({ error: 'This textbook is not published yet.' });
+    }
+    if (textbook.accessLevel === 'restricted_private' && !isOwnerOrAdmin) {
+      return res.status(403).json({ error: 'Restricted textbook PDF download is not permitted.' });
+    }
+
+    const pdfBuffer = readPrivatePdf(textbook.storageKey);
+    if (!pdfBuffer) {
+      return res.status(404).json({
+        error: 'Stored PDF binary is not present on this server.',
+        sourceUrl: textbook.sourceUrl || '',
+      });
+    }
+
+    const safeFileName = `${String(textbook.title || 'textbook').replace(/[^a-z0-9._-]+/gi, '_')}.pdf`;
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="${safeFileName}"`);
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.send(pdfBuffer);
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   submitTextbook,
   listApprovedTextbooks,
@@ -405,4 +494,6 @@ module.exports = {
   retryProcessingJob,
   getJobStatus,
   getDiagramImage,
+  getTextbookReader,
+  getTextbookPdf,
 };

@@ -5,6 +5,8 @@ import {
   Archive,
   BookOpen,
   CheckCircle2,
+  ExternalLink,
+  FileText,
   FileUp,
   Globe,
   Library,
@@ -13,12 +15,29 @@ import {
   ShieldCheck,
   Trash2,
   Upload,
+  X,
   XCircle,
 } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { ErrorBanner, LoadingCard, EmptyState } from '@/components/StatusStates';
 import { useAuth } from '@/context/AuthContext';
-import { apiFetch } from '@/lib/api';
+import { apiFetch, getToken } from '@/lib/api';
+
+const PROD_API_URL = 'https://mingforgeai.onrender.com/api';
+
+function resolveTextbookApiUrl(path: string) {
+  const host = typeof window !== 'undefined' ? window.location.hostname : 'localhost';
+  const isLocalOrLan =
+    host === 'localhost' || host === '127.0.0.1' || host.startsWith('192.168.') || host.startsWith('10.');
+  const envUrl = (process.env.NEXT_PUBLIC_API_URL || '').trim();
+  const fallback = isLocalOrLan ? `http://${host}:5000/api` : PROD_API_URL;
+  const base = (envUrl && !/localhost|127\.0\.0\.1/i.test(envUrl) ? envUrl : isLocalOrLan ? envUrl || fallback : PROD_API_URL).replace(
+    /\/+$/,
+    ''
+  );
+  const apiBase = base.endsWith('/api') ? base : `${base}/api`;
+  return `${apiBase}${path.startsWith('/') ? path : `/${path}`}`;
+}
 
 type TabMode = 'library' | 'contribute' | 'admin';
 
@@ -37,6 +56,19 @@ export default function TextbooksKnowledgePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+
+  // In-app Textbook Reader modal state
+  const [readerBook, setReaderBook] = useState<any>(null);
+  const [readerChapters, setReaderChapters] = useState<any[]>([]);
+  const [readerPassages, setReaderPassages] = useState<any[]>([]);
+  const [readerLoading, setReaderLoading] = useState(false);
+  const [readerChapterFilter, setReaderChapterFilter] = useState('');
+  const [readerSearch, setReaderSearch] = useState('');
+  const [readerTab, setReaderTab] = useState<'passages' | 'pdf'>('passages');
+  const [readerMeta, setReaderMeta] = useState<{ canViewPdf?: boolean; hasLocalPdf?: boolean; sourceUrl?: string }>({});
+  const [pdfBlobUrl, setPdfBlobUrl] = useState<string>('');
+  const [pdfLoading, setPdfLoading] = useState(false);
+  const [pdfError, setPdfError] = useState('');
 
   // Submission form
   const [submitMode, setSubmitMode] = useState<'upload' | 'url'>('upload');
@@ -170,6 +202,78 @@ export default function TextbooksKnowledgePage() {
     }
   }
 
+  async function openTextbookReader(book: any, opts?: { chapterTitle?: string; q?: string }) {
+    setReaderBook(book);
+    setReaderLoading(true);
+    setPdfError('');
+    if (!opts) {
+      setReaderTab('passages');
+      setReaderChapterFilter('');
+      setReaderSearch('');
+      if (pdfBlobUrl) {
+        URL.revokeObjectURL(pdfBlobUrl);
+        setPdfBlobUrl('');
+      }
+    }
+    try {
+      const qs = new URLSearchParams();
+      if (opts?.chapterTitle) qs.set('chapterTitle', opts.chapterTitle);
+      if (opts?.q) qs.set('q', opts.q);
+      const data = await apiFetch<any>(`/textbook-library/${book._id}/reader${qs.toString() ? `?${qs.toString()}` : ''}`);
+      setReaderBook(data.textbook || book);
+      setReaderChapters(data.chapters || []);
+      setReaderPassages(data.passages || []);
+      setReaderMeta({
+        canViewPdf: data.canViewPdf,
+        hasLocalPdf: data.hasLocalPdf,
+        sourceUrl: data.sourceUrl,
+      });
+    } catch (err: any) {
+      setError(err.message || 'Failed to open textbook reader');
+    } finally {
+      setReaderLoading(false);
+    }
+  }
+
+  async function loadTextbookPdfBlob(bookId: string, openInNewTab = false) {
+    try {
+      setPdfLoading(true);
+      setPdfError('');
+      if (pdfBlobUrl) {
+        if (openInNewTab) window.open(pdfBlobUrl, '_blank', 'noopener,noreferrer');
+        else setReaderTab('pdf');
+        return;
+      }
+      const token = getToken();
+      const res = await fetch(resolveTextbookApiUrl(`/textbook-library/${bookId}/pdf`), {
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || 'PDF binary not available on server.');
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      setPdfBlobUrl(url);
+      if (openInNewTab) {
+        window.open(url, '_blank', 'noopener,noreferrer');
+      } else {
+        setReaderTab('pdf');
+      }
+    } catch (err: any) {
+      setPdfError(err.message || 'Unable to load PDF.');
+    } finally {
+      setPdfLoading(false);
+    }
+  }
+
+  function closeTextbookReader() {
+    if (pdfBlobUrl) URL.revokeObjectURL(pdfBlobUrl);
+    setPdfBlobUrl('');
+    setReaderBook(null);
+    setPdfError('');
+  }
+
   return (
     <AppShell>
       <div className="max-w-6xl mx-auto space-y-6">
@@ -260,27 +364,46 @@ export default function TextbooksKnowledgePage() {
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {library.map((book) => (
-                      <div key={book._id} className="glass-card p-5 space-y-2.5">
+                      <div
+                        key={book._id}
+                        onClick={() => openTextbookReader(book)}
+                        className="glass-card p-5 space-y-2.5 cursor-pointer hover:border-orange-500/60 transition group"
+                      >
                         <div className="flex items-start justify-between gap-2">
                           <div>
                             <div className="text-[11px] font-bold uppercase text-orange-400">
                               {book.subject} • {book.branch}
                             </div>
-                            <h3 className="text-base font-bold text-slate-100 mt-0.5">{book.title}</h3>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openTextbookReader(book);
+                              }}
+                              className="text-left text-base font-bold text-slate-100 group-hover:text-orange-300 transition mt-0.5 cursor-pointer hover:underline"
+                            >
+                              {book.title}
+                            </button>
                             <p className="text-xs text-slate-400">
                               {book.authors?.join(', ') || 'Unknown Author'} • {book.edition}
                             </p>
                           </div>
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 shrink-0">
                             Indexed
                           </span>
                         </div>
-                        <div className="flex flex-wrap gap-3 text-xs text-slate-300 pt-1">
-                          <span>{book.pageCount || 0} pages</span>
-                          <span>•</span>
-                          <span>{book.chapterCount || 0} chapters</span>
-                          <span>•</span>
-                          <span>{book.chunkCount || 0} searchable chunks</span>
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                          <div className="flex flex-wrap gap-3 text-xs text-slate-300">
+                            <span>{book.pageCount || 0} pages</span>
+                            <span>•</span>
+                            <span>{book.chapterCount || 0} chapters</span>
+                            <span>•</span>
+                            <span>{book.chunkCount || 0} searchable chunks</span>
+                          </div>
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-orange-400 group-hover:text-orange-300">
+                            <BookOpen className="w-3.5 h-3.5" />
+                            Open Textbook
+                          </span>
                         </div>
                       </div>
                     ))}
@@ -578,6 +701,203 @@ export default function TextbooksKnowledgePage() {
               </div>
             )}
           </>
+        )}
+        {readerBook && (
+          <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="glass-card w-full max-w-6xl max-h-[90vh] flex flex-col overflow-hidden border border-slate-700">
+              {/* Reader Header */}
+              <div className="p-4 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="text-[11px] font-bold uppercase text-orange-400">
+                    {readerBook.subject} • {readerBook.edition}
+                  </div>
+                  <h2 className="text-lg font-extrabold text-slate-100">{readerBook.title}</h2>
+                  <p className="text-xs text-slate-400">
+                    {readerBook.authors?.join(', ') || 'Unknown Author'} • {readerBook.pageCount || 0} pages •{' '}
+                    {readerBook.chapterCount || 0} chapters
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setReaderTab('passages')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
+                      readerTab === 'passages'
+                        ? 'bg-orange-500/20 border-orange-500 text-orange-300'
+                        : 'border-slate-700 text-slate-300'
+                    }`}
+                  >
+                    Chapters & Passages
+                  </button>
+                  {readerMeta.canViewPdf && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={pdfLoading}
+                        onClick={() => loadTextbookPdfBlob(readerBook._id, false)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold border flex items-center gap-1.5 cursor-pointer ${
+                          readerTab === 'pdf'
+                            ? 'bg-purple-500/20 border-purple-500 text-purple-300'
+                            : 'border-slate-700 text-slate-300 hover:border-purple-400'
+                        }`}
+                      >
+                        <FileText className="w-3.5 h-3.5" />
+                        {pdfLoading ? 'Loading PDF...' : 'View PDF'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={pdfLoading}
+                        onClick={() => loadTextbookPdfBlob(readerBook._id, true)}
+                        className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-700 hover:border-orange-400 text-slate-200 flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5 text-orange-400" />
+                        Open in New Tab
+                      </button>
+                    </>
+                  )}
+                  {readerMeta.sourceUrl && (
+                    <a
+                      href={readerMeta.sourceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-700 hover:border-emerald-400 text-emerald-300 flex items-center gap-1.5"
+                    >
+                      <Globe className="w-3.5 h-3.5" />
+                      Source Link
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={closeTextbookReader}
+                    className="p-2 rounded-lg border border-slate-700 text-slate-300 hover:text-white cursor-pointer"
+                    aria-label="Close reader"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              {pdfError && (
+                <div className="mx-4 mt-3 p-3 rounded-xl bg-amber-500/15 border border-amber-500/40 text-xs text-amber-300 flex flex-wrap items-center justify-between gap-2">
+                  <span>{pdfError}</span>
+                  {readerMeta.sourceUrl && (
+                    <a
+                      href={readerMeta.sourceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="underline font-bold text-amber-200"
+                    >
+                      Open original PDF URL →
+                    </a>
+                  )}
+                </div>
+              )}
+
+              {/* Reader Body */}
+              {readerTab === 'pdf' && pdfBlobUrl ? (
+                <div className="flex-1 min-h-[65vh] bg-slate-950">
+                  <iframe src={pdfBlobUrl} title={readerBook.title} className="w-full h-[70vh] border-0" />
+                </div>
+              ) : (
+                <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
+                  {/* Left: Chapters TOC */}
+                  <div className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-slate-800 p-4 overflow-y-auto max-h-[65vh] space-y-2">
+                    <div className="text-xs font-bold uppercase text-slate-400 mb-2">
+                      Chapters ({readerChapters.length})
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setReaderChapterFilter('');
+                        openTextbookReader(readerBook, { q: readerSearch });
+                      }}
+                      className={`w-full text-left px-3 py-2 rounded-xl text-xs font-semibold cursor-pointer ${
+                        !readerChapterFilter
+                          ? 'bg-orange-500/20 text-orange-300 border border-orange-500/40'
+                          : 'text-slate-300 hover:bg-slate-800/60'
+                      }`}
+                    >
+                      All Indexed Passages
+                    </button>
+                    {readerChapters.map((ch, idx) => (
+                      <button
+                        key={ch._id || idx}
+                        type="button"
+                        onClick={() => {
+                          setReaderChapterFilter(ch.title);
+                          openTextbookReader(readerBook, { chapterTitle: ch.title });
+                        }}
+                        className={`w-full text-left px-3 py-2 rounded-xl text-xs cursor-pointer ${
+                          readerChapterFilter === ch.title
+                            ? 'bg-orange-500/20 text-orange-300 border border-orange-500/40'
+                            : 'text-slate-300 hover:bg-slate-800/60'
+                        }`}
+                      >
+                        <div className="font-semibold line-clamp-2">{ch.title}</div>
+                        <div className="text-[11px] text-slate-400 mt-0.5">
+                          Pages {ch.startPage || '?'}–{ch.endPage || '?'}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Right: Search + Indexed Passages */}
+                  <div className="lg:col-span-8 p-4 overflow-y-auto max-h-[65vh] space-y-3">
+                    <div className="flex gap-2">
+                      <div className="relative flex-1">
+                        <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                        <input
+                          value={readerSearch}
+                          onChange={(e) => setReaderSearch(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') openTextbookReader(readerBook, { q: readerSearch });
+                          }}
+                          placeholder="Search inside this textbook..."
+                          className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-700 text-xs"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => openTextbookReader(readerBook, { q: readerSearch })}
+                        className="btn-primary px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer"
+                      >
+                        Find
+                      </button>
+                    </div>
+
+                    {readerLoading ? (
+                      <LoadingCard message="Loading textbook passages..." />
+                    ) : readerPassages.length === 0 ? (
+                      <EmptyState
+                        title="No matching passages"
+                        description="Try another search keyword or select a different chapter."
+                      />
+                    ) : (
+                      <div className="space-y-3">
+                        {readerPassages.map((p, idx) => (
+                          <div key={p._id || idx} className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 space-y-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold">
+                              <span className="text-orange-300">{p.chapterTitle || 'Textbook Section'}</span>
+                              <span className="px-2 py-0.5 rounded-md bg-slate-800 text-slate-300">
+                                Page {p.pageNumber || '?'}
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-200 leading-relaxed whitespace-pre-line">{p.text}</p>
+                            {Array.isArray(p.formulas) && p.formulas.length > 0 && (
+                              <div className="text-[11px] text-purple-300 font-mono bg-purple-500/10 border border-purple-500/30 rounded-lg p-2">
+                                Formulas: {p.formulas.slice(0, 3).join('  |  ')}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
         )}
       </div>
     </AppShell>
