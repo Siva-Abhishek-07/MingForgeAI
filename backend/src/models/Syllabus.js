@@ -20,6 +20,80 @@ const textbookSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const syllabusSubtopicSchema = new mongoose.Schema(
+  {
+    id: { type: String, required: true },
+    title: { type: String, required: true, trim: true },
+    isSelected: { type: Boolean, default: false },
+    source: { type: String, enum: ['pdf', 'inferred', 'custom'], default: 'pdf' },
+  },
+  { _id: false }
+);
+
+const syllabusUnitTopicSchema = new mongoose.Schema(
+  {
+    id: { type: String, required: true },
+    title: { type: String, required: true, trim: true },
+    isSelected: { type: Boolean, default: false },
+    subtopics: [syllabusSubtopicSchema],
+  },
+  { _id: false }
+);
+
+const syllabusUnitSchema = new mongoose.Schema(
+  {
+    id: { type: String, required: true },
+    unitNumber: { type: String, default: '' },
+    unitTitle: { type: String, required: true, trim: true },
+    teachingHours: { type: String, default: '' },
+    pageNumber: { type: Number, default: 1 },
+    topics: [syllabusUnitTopicSchema],
+  },
+  { _id: false }
+);
+
+const uploadedTextbookSchema = new mongoose.Schema(
+  {
+    bookTitle: { type: String, required: true, trim: true },
+    fileName: { type: String, required: true },
+    totalPages: { type: Number, default: 1 },
+    uploadedAt: { type: Date, default: Date.now },
+    chapters: [
+      {
+        title: { type: String, default: '' },
+        startPage: { type: Number, default: 1 },
+        endPage: { type: Number, default: 1 },
+      },
+    ],
+    chunks: [
+      {
+        chapterTitle: { type: String, default: '' },
+        pageNumber: { type: Number, default: 1 },
+        text: { type: String, default: '' },
+      },
+    ],
+    mappings: [
+      {
+        subtopicId: { type: String, required: true },
+        chapterTitle: { type: String, default: '' },
+        pageNumbers: [{ type: Number }],
+        score: { type: Number, default: 0 },
+      },
+    ],
+  },
+  { _id: false }
+);
+
+const learningProgressSchema = new mongoose.Schema(
+  {
+    subtopicId: { type: String, required: true },
+    completed: { type: Boolean, default: false },
+    savedNote: { type: String, default: '' },
+    updatedAt: { type: Date, default: Date.now },
+  },
+  { _id: false }
+);
+
 const syllabusTopicSchema = new mongoose.Schema(
   {
     id: { type: String, required: true },
@@ -145,10 +219,32 @@ const syllabusSchema = new mongoose.Schema(
     title: { type: String, required: true, trim: true },
     rawFileName: { type: String, required: true },
     fileSize: { type: Number, default: 0 },
+    extractionMethod: { type: String, enum: ['pdf-text', 'ocr-gemini'], default: 'pdf-text' },
+    isScanned: { type: Boolean, default: false },
     extractedText: { type: String, default: '' },
+    metadata: {
+      university: { type: String, default: '' },
+      regulation: { type: String, default: '' },
+      branch: { type: String, default: '' },
+      yearSemester: { type: String, default: '' },
+      subjectName: { type: String, default: '' },
+      subjectCode: { type: String, default: '' },
+      credits: { type: String, default: '' },
+      courseObjectives: [{ type: String }],
+      courseOutcomes: [{ type: String }],
+    },
+    eResources: [
+      {
+        title: { type: String, default: '' },
+        url: { type: String, default: '' },
+      },
+    ],
     selectedTextbookTitle: { type: String, default: '' },
     textbooks: [textbookSchema],
+    units: [syllabusUnitSchema],
     topics: [syllabusTopicSchema],
+    uploadedTextbooks: [uploadedTextbookSchema],
+    learningProgress: [learningProgressSchema],
     inferredSubtopicsCache: [inferredSubtopicsCacheSchema],
     explanationCache: [explanationCacheSchema],
     subtopicActionsCache: [subtopicActionCacheSchema],

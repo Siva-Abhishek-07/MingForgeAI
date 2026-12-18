@@ -14,9 +14,13 @@ const {
   recordSubtopicQuizAttempt,
   previewTextbook,
   generateShortNotes,
+  reviewSyllabus,
+  saveHierarchySelections,
+  uploadTextbookPdf,
+  saveLearningProgress,
 } = require('../controllers/syllabusController');
 const { authenticate } = require('../middleware/auth');
-const { uploadSyllabusPdf } = require('../middleware/upload');
+const { uploadSyllabusPdf, uploadMaterialPdf } = require('../middleware/upload');
 
 const router = express.Router();
 
@@ -24,6 +28,10 @@ router.post('/upload', authenticate, uploadSyllabusPdf.single('file'), uploadSyl
 router.get('/', authenticate, listSyllabi);
 router.get('/:id', authenticate, getSyllabusById);
 router.delete('/:id', authenticate, deleteSyllabus);
+router.patch('/:id/review', authenticate, reviewSyllabus);
+router.patch('/:id/selections', authenticate, saveHierarchySelections);
+router.post('/:id/textbooks/upload', authenticate, uploadMaterialPdf.single('file'), uploadTextbookPdf);
+router.patch('/:id/progress', authenticate, saveLearningProgress);
 router.patch('/:id/selected-topics', authenticate, saveSelectedTopics);
 router.get('/:id/selected', authenticate, getSelectedTopics);
 router.post('/:id/textbook-preview', authenticate, previewTextbook);

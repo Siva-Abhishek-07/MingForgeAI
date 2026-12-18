@@ -6,6 +6,7 @@ const {
   generateMindMap,
   generateVideoOverview,
 } = require('./aiService');
+const { retrieveTextbookContextForSubtopic } = require('./syllabusLibraryService');
 
 function paginateItems(items = [], page = 1, limit = 10) {
   const safeLimit = Math.max(1, Math.min(50, Number.parseInt(limit, 10) || 10));
@@ -39,139 +40,403 @@ function slugId(text, index) {
   return base ? `${base}-${index + 1}` : `item-${index + 1}`;
 }
 
-function heuristicExtractSyllabus(text, fallbackSubjectName) {
-  const lines = String(text || '')
-    .split('\n')
-    .map((l) => l.trim())
-    .filter(Boolean);
-
-  const topics = [];
-  const textbooks = [];
-  let inBooksSection = false;
-
-  for (const line of lines) {
-    if (/^(text\s*books?|reference\s*books?|references|suggested\s*readings?)\b/i.test(line)) {
-      inBooksSection = true;
-      continue;
-    }
-
-    if (inBooksSection) {
-      if (line.length >= 8 && line.length <= 180 && textbooks.length < 10) {
-        const cleaned = line.replace(/^[\d.\-\•●▪\)\s]+/, '').trim();
-        if (cleaned.length >= 6) {
-          textbooks.push({
-            title: cleaned,
-            author: '',
-            publisher: '',
-            edition: '',
-            category: /reference/i.test(line) ? 'reference' : 'textbook',
-            isRecommended: textbooks.length === 0,
-            recommendationReason:
-              textbooks.length === 0
-                ? 'Listed first as a primary syllabus textbook (fallback extraction).'
-                : '',
-          });
-        }
-      }
-      continue;
-    }
-
-    const unitMatch = line.match(/^(Unit\s*[-\dIVX]+|Module\s*[-\dIVX]+|Chapter\s*[-\dIVX]+)\s*[:\-–.]?\s*(.+)$/i);
-    if (unitMatch && topics.length < 20) {
-      const title = unitMatch[2].trim();
-      if (title.length >= 3) {
-        topics.push({
-          id: slugId(title, topics.length),
-          unitLabel: unitMatch[1].trim(),
-          title: title.slice(0, 120),
-          order: topics.length + 1,
-          source: 'pdf',
-        });
-      }
+function findPageNumberForSnippet(pages, snippet) {
+  if (!Array.isArray(pages) || pages.length === 0 || !snippet) return 1;
+  const clean = String(snippet).trim().toLowerCase();
+  for (const p of pages) {
+    if (String(p.text || '').toLowerCase().includes(clean)) {
+      return p.pageNumber || 1;
     }
   }
+  return 1;
+}
 
-  if (topics.length === 0) {
-    const candidateLines = lines
-      .map((l) => l.replace(/^[\d.\-\•●▪\)\s]+/, '').trim())
-      .filter((l) => l.length >= 5 && l.length <= 90 && !/^(syllabus|course|credits|objectives|outcomes)$/i.test(l))
-      .slice(0, 8);
-    candidateLines.forEach((title, idx) => {
-      topics.push({
-        id: slugId(title, idx),
-        unitLabel: `Topic ${idx + 1}`,
-        title,
-        order: idx + 1,
+function flattenUnitsToTopics(units = []) {
+  const flat = [];
+  for (const unit of units) {
+    const unitLabel = [unit.unitNumber, unit.unitTitle].filter(Boolean).join(' – ') || 'Unit';
+    for (const topic of unit.topics || []) {
+      flat.push({
+        id: topic.id,
+        unitLabel,
+        title: topic.title,
+        order: flat.length + 1,
         source: 'pdf',
+        isSelected: Boolean(topic.isSelected),
       });
-    });
+    }
   }
+  return flat;
+}
 
-  if (topics.length === 0) {
-    topics.push({
-      id: 'core-syllabus-1',
-      unitLabel: 'Unit 1',
-      title: `${fallbackSubjectName || 'Course'} Fundamentals`,
-      order: 1,
-      source: 'pdf',
-    });
+function parseBookEntry(rawLine, category) {
+  const cleaned = String(rawLine || '').replace(/^[\d.\-\•●▪\)\s]+/, '').trim();
+  const parts = cleaned.split(',').map((p) => p.trim()).filter(Boolean);
+  const title = parts[0] || cleaned;
+  let edition = '';
+  let publisher = '';
+  const authors = [];
+
+  for (let i = 1; i < parts.length; i++) {
+    const p = parts[i];
+    if (/\b\d+(st|nd|rd|th)\s+edition\b/i.test(p)) {
+      edition = p;
+    } else if (/^(TMH|Pearson|McGraw|Wiley|Oxford|Cengage|Springer|PHI|BPB|S\.?\s*Chand)/i.test(p)) {
+      publisher = publisher ? `${publisher}, ${p}` : p;
+    } else if (i === parts.length - 1 && !publisher && parts.length >= 3) {
+      publisher = p;
+    } else {
+      authors.push(p);
+    }
   }
 
   return {
-    subjectName: fallbackSubjectName || 'General Course',
+    title,
+    author: authors.join(', '),
+    publisher,
+    edition,
+    category,
+    isRecommended: false,
+    recommendationReason: '',
+  };
+}
+
+function heuristicExtractSyllabus(text, fallbackSubjectName, pages = []) {
+  const rawText = String(text || '');
+  const lines = rawText.split('\n').map((l) => l.trim()).filter(Boolean);
+
+  // Extract metadata
+  const codeMatch = rawText.match(/\b([A-Z]\d{2}[A-Z]{2}\d{4}|[A-Z]{2,4}\d{3,4})\b/);
+  const subjectCode = codeMatch ? codeMatch[1] : '';
+  const regMatch = rawText.match(/\b(R\d{2})\b/);
+  const regulation = regMatch ? regMatch[1] : '';
+  const branchMatch = rawText.match(/\(Common to ([^)]+)\)/i);
+  const branch = branchMatch ? branchMatch[1].trim() : '';
+
+  let subjectName = String(fallbackSubjectName || '').trim();
+  if (!subjectName) {
+    const upperHeading = lines.find(
+      (l) =>
+        l.length >= 5 &&
+        l.length <= 75 &&
+        l === l.toUpperCase() &&
+        /[A-Z]{3}/.test(l) &&
+        !/^(SYLLABUS|COURSE|UNIT|PAGE|L T P C|TEXT BOOKS|REFERENCE BOOKS)/i.test(l)
+    );
+    subjectName = upperHeading
+      ? upperHeading
+          .toLowerCase()
+          .replace(/\b\w/g, (c) => c.toUpperCase())
+      : 'General Course';
+  }
+
+  let credits = '';
+  const ltpcLine = lines.find((l) => new RegExp(`^${subjectCode || '[A-Z]\\d{2}'}`).test(l));
+  if (ltpcLine) {
+    const nums = ltpcLine.match(/\b\d+\b/g);
+    if (nums && nums.length >= 4) credits = nums[3];
+  }
+
+  // Extract Textbooks, Reference Books, and e-Resources
+  const textbooks = [];
+  const eResources = [];
+  let section = 'header'; // header | objectives | outcomes | syllabus | textbooks | references | eresources
+  const courseObjectives = [];
+  const courseOutcomes = [];
+
+  let currentUnit = null;
+  const units = [];
+
+  const flushUnit = () => {
+    if (!currentUnit) return;
+    const bodyText = currentUnit.rawLines.join(' ').replace(/\s+/g, ' ').trim();
+    const segments = bodyText
+      .split(/(?=[A-Z][A-Za-z0-9\s\(\)&\/\-]{2,45}:)/g)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    const parsedTopics = [];
+    if (segments.length > 0 && segments.some((s) => s.includes(':'))) {
+      for (const seg of segments) {
+        const colonIdx = seg.indexOf(':');
+        if (colonIdx > 1) {
+          const topicTitle = seg.slice(0, colonIdx).trim();
+          const rest = seg
+            .slice(colonIdx + 1)
+            .replace(/\[CO\d+[^\]]*\]/gi, '')
+            .trim();
+          const subItems = rest
+            .split(/[,;]+/)
+            .map((s) => s.replace(/\.$/, '').trim())
+            .filter((s) => s.length >= 2);
+          parsedTopics.push({
+            id: slugId(topicTitle, parsedTopics.length),
+            title: topicTitle,
+            isSelected: false,
+            subtopics: subItems.map((st, sIdx) => ({
+              id: slugId(`${topicTitle}-${st}`, sIdx),
+              title: st,
+              isSelected: false,
+              source: 'pdf',
+            })),
+          });
+        }
+      }
+    }
+
+    if (parsedTopics.length === 0 && bodyText.length > 3) {
+      const parts = bodyText
+        .replace(/\[CO\d+[^\]]*\]/gi, '')
+        .split(/[.;\n]+/)
+        .map((s) => s.trim())
+        .filter((s) => s.length >= 3)
+        .slice(0, 8);
+      for (const p of parts) {
+        parsedTopics.push({
+          id: slugId(p, parsedTopics.length),
+          title: p.slice(0, 120),
+          isSelected: false,
+          subtopics: [],
+        });
+      }
+    }
+
+    if (parsedTopics.length === 0 && currentUnit.unitTitle) {
+      parsedTopics.push({
+        id: slugId(currentUnit.unitTitle, 0),
+        title: currentUnit.unitTitle.slice(0, 120),
+        isSelected: false,
+        subtopics: [],
+      });
+    }
+
+    const firstTopicTitle = parsedTopics[0]?.title || currentUnit.unitNumber;
+    units.push({
+      id: slugId(currentUnit.unitNumber, units.length),
+      unitNumber: currentUnit.unitNumber,
+      unitTitle: currentUnit.unitTitle || firstTopicTitle,
+      teachingHours: currentUnit.teachingHours || '',
+      pageNumber: findPageNumberForSnippet(pages, currentUnit.unitNumber),
+      topics: parsedTopics,
+    });
+    currentUnit = null;
+  };
+
+  // Merge wrapped numbered items in books/e-resources
+  let pendingLine = '';
+  const flushPendingBookOrUrl = () => {
+    if (!pendingLine) return;
+    if (section === 'textbooks' || section === 'references') {
+      const cat = section === 'references' ? 'reference' : 'textbook';
+      if (pendingLine.length >= 8) {
+        textbooks.push(parseBookEntry(pendingLine, cat));
+      }
+    } else if (section === 'eresources') {
+      const urlMatch = pendingLine.replace(/\s+/g, '').match(/https?:\/\/[^\s]+/i);
+      if (urlMatch) {
+        eResources.push({ title: `E-Resource ${eResources.length + 1}`, url: urlMatch[0] });
+      }
+    }
+    pendingLine = '';
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^Page\s+\d+\s+of\s+\d+/i.test(line)) continue;
+
+    if (/^Course Objectives:/i.test(line)) {
+      section = 'objectives';
+      continue;
+    }
+    if (/^Course Outcomes:/i.test(line)) {
+      section = 'outcomes';
+      continue;
+    }
+    if (/^SYLLABUS$/i.test(line)) {
+      section = 'syllabus';
+      continue;
+    }
+    if (/^Text\s*Books?\s*:?$/i.test(line)) {
+      flushPendingBookOrUrl();
+      flushUnit();
+      section = 'textbooks';
+      continue;
+    }
+    if (/^Reference\s*Books?\s*:?$/i.test(line)) {
+      flushPendingBookOrUrl();
+      flushUnit();
+      section = 'references';
+      continue;
+    }
+    if (/^e-?Resources\s*:?$/i.test(line)) {
+      flushPendingBookOrUrl();
+      flushUnit();
+      section = 'eresources';
+      continue;
+    }
+
+    if (section === 'textbooks' || section === 'references' || section === 'eresources') {
+      if (/^\d+\./.test(line)) {
+        flushPendingBookOrUrl();
+        pendingLine = line;
+      } else {
+        pendingLine = pendingLine ? `${pendingLine}${section === 'eresources' ? '' : ' '}${line}` : line;
+      }
+      continue;
+    }
+
+    const unitHeading = line.match(/^(UNIT\s*[-\s]*[IVX\d]+|Module\s*[-\s]*[IVX\d]+)\s*[:\-–.]?\s*(.*)$/i);
+    if (unitHeading) {
+      flushUnit();
+      section = 'syllabus';
+      let teachingHours = '';
+      let restTitle = unitHeading[2] || '';
+      if (!restTitle && i + 1 < lines.length && /^\(\d+\s*Hrs\.?\)/i.test(lines[i + 1])) {
+        teachingHours = lines[i + 1].replace(/[()]/g, '').trim();
+        i += 1;
+      }
+      const hrsInTitle = restTitle.match(/\(\d+\s*Hrs\.?\)/i);
+      if (hrsInTitle) {
+        teachingHours = hrsInTitle[0].replace(/[()]/g, '').trim();
+        restTitle = restTitle.replace(hrsInTitle[0], '').trim();
+      }
+      currentUnit = {
+        unitNumber: unitHeading[1].replace(/\s+/g, '-').toUpperCase(),
+        unitTitle: restTitle,
+        teachingHours,
+        rawLines: [],
+      };
+      continue;
+    }
+
+    if (currentUnit) {
+      if (/^\(\d+\s*Hrs\.?\)/i.test(line) && !currentUnit.teachingHours) {
+        currentUnit.teachingHours = line.replace(/[()]/g, '').trim();
+      } else {
+        currentUnit.rawLines.push(line);
+      }
+    } else if (section === 'objectives' && line.length > 10 && !/^\d+\.$/.test(line)) {
+      courseObjectives.push(line.replace(/^\d+\.\s*/, ''));
+    } else if (section === 'outcomes' && /\bK\d\b/.test(line)) {
+      courseOutcomes.push(line.replace(/^\d+\.\s*/, ''));
+    }
+  }
+
+  flushPendingBookOrUrl();
+  flushUnit();
+
+  if (textbooks.length > 0 && !textbooks.some((b) => b.isRecommended)) {
+    const firstTb = textbooks.find((b) => b.category === 'textbook') || textbooks[0];
+    firstTb.isRecommended = true;
+    firstTb.recommendationReason = 'Primary prescribed syllabus textbook for clear fundamentals and exam alignment.';
+  }
+
+  if (units.length === 0) {
+    units.push({
+      id: 'unit-1',
+      unitNumber: 'UNIT-I',
+      unitTitle: `${subjectName} Fundamentals`,
+      teachingHours: '',
+      pageNumber: 1,
+      topics: [
+        {
+          id: 'core-syllabus-1',
+          title: `${subjectName} Core Concepts`,
+          isSelected: false,
+          subtopics: [],
+        },
+      ],
+    });
+  }
+
+  const topics = flattenUnitsToTopics(units);
+
+  return {
+    subjectName,
+    metadata: {
+      university: '',
+      regulation,
+      branch,
+      yearSemester: '',
+      subjectName,
+      subjectCode,
+      credits,
+      courseObjectives,
+      courseOutcomes,
+    },
+    units,
     topics,
     textbooks,
+    eResources,
     source: 'heuristic-fallback',
   };
 }
 
-async function parseSyllabusWithAI(text, fallbackSubjectName = '') {
+async function parseSyllabusWithAI(text, fallbackSubjectName = '', pages = []) {
+  const heuristic = heuristicExtractSyllabus(text, fallbackSubjectName, pages);
   const client = getGeminiClient();
-  const snippet = String(text || '').slice(0, 16000);
+  const snippet = String(text || '').slice(0, 18000);
 
   if (client && snippet.length >= 20) {
     try {
       const prompt = `You are an academic syllabus parser for MindForge AI.
-Analyze the following university/course Syllabus PDF text (which may have multi-column or noisy formatting).
+Analyze the following university Syllabus PDF text and preserve the EXACT syllabus wording without inventing missing topics, chapters, or textbook details.
+
 Extract:
-1. "subjectName": The course/subject name (fallback to "${fallbackSubjectName || 'Course'}" if unclear).
-2. "topics": Array of units/chapters/topics ACTUALLY present in the syllabus (4-20 items), each with:
-   { "unitLabel": string (e.g. "Unit 1" or "Module 2"), "title": string (concise topic title) }
-3. "textbooks": Array of ALL textbooks AND reference books listed in the syllabus (empty array [] if none are listed), each with:
-   { "title": string, "author": string, "publisher": string, "edition": string, "category": "textbook" | "reference", "isRecommended": boolean, "recommendationReason": string }
-   Rules for textbooks:
-   - Pick EXACTLY ONE single BEST textbook as "isRecommended": true (preferring student-friendliness, standard curriculum alignment, and clarity) and give a concise 1-2 sentence "recommendationReason".
-   - All other books must have "isRecommended": false and "recommendationReason": "".
-   - Do NOT invent books that are not in the PDF.
+1. "metadata": { "university": "", "regulation": "", "branch": "", "yearSemester": "", "subjectName": "", "subjectCode": "", "credits": "", "courseObjectives": [], "courseOutcomes": [] }
+2. "units": Array of EVERY Unit/Module in the PDF, each with:
+   {
+     "unitNumber": "UNIT-I",
+     "unitTitle": "Unit title or primary theme",
+     "teachingHours": "10 Hrs",
+     "topics": [
+       { "title": "Topic heading", "subtopics": ["exact subtopic 1", "exact subtopic 2"] }
+     ]
+   }
+3. "textbooks": Array of ALL prescribed Textbooks AND Reference Books listed in the PDF (empty [] if none):
+   { "title": string, "author": string, "edition": string, "publisher": string, "category": "textbook" | "reference", "isRecommended": boolean, "recommendationReason": string }
+   - Mark EXACTLY ONE best prescribed textbook as "isRecommended": true with a 1-2 sentence "recommendationReason".
+4. "eResources": Array of { "title": string, "url": string } for any URLs listed.
 
 SYLLABUS TEXT:
 ${snippet}
 
-Return ONLY valid JSON:
-{
-  "subjectName": "...",
-  "topics": [{ "unitLabel": "...", "title": "..." }],
-  "textbooks": [{ "title": "...", "author": "...", "publisher": "...", "edition": "...", "category": "textbook", "isRecommended": false, "recommendationReason": "" }]
-}`;
+Return ONLY valid JSON.`;
 
       const response = await generateWithTimeout({
         contents: prompt,
         config: { responseMimeType: 'application/json' },
-        timeoutMs: 18000,
+        timeoutMs: 22000,
       });
 
       const parsed = safeParseJson(response.text);
-      if (parsed && Array.isArray(parsed.topics) && parsed.topics.length > 0) {
-        const topics = parsed.topics
-          .filter((t) => t && t.title && String(t.title).trim().length > 1)
-          .slice(0, 24)
-          .map((t, idx) => ({
-            id: slugId(t.title, idx),
-            unitLabel: String(t.unitLabel || `Unit ${idx + 1}`).trim().slice(0, 40),
-            title: String(t.title).trim().slice(0, 140),
-            order: idx + 1,
-            source: 'pdf',
-          }));
+      if (parsed && Array.isArray(parsed.units) && parsed.units.length > 0) {
+        const units = parsed.units.slice(0, 16).map((u, uIdx) => {
+          const uNum = String(u.unitNumber || `UNIT-${uIdx + 1}`).trim();
+          const uTopics = (Array.isArray(u.topics) ? u.topics : [])
+            .filter((t) => t && t.title)
+            .map((t, tIdx) => ({
+              id: slugId(`${uNum}-${t.title}`, tIdx),
+              title: String(t.title).trim().slice(0, 140),
+              isSelected: false,
+              subtopics: (Array.isArray(t.subtopics) ? t.subtopics : [])
+                .filter(Boolean)
+                .map((s, sIdx) => ({
+                  id: slugId(`${t.title}-${s}`, sIdx),
+                  title: String(s).trim().slice(0, 140),
+                  isSelected: false,
+                  source: 'pdf',
+                })),
+            }));
+          return {
+            id: slugId(uNum, uIdx),
+            unitNumber: uNum,
+            unitTitle: String(u.unitTitle || uTopics[0]?.title || uNum).trim().slice(0, 140),
+            teachingHours: String(u.teachingHours || '').trim(),
+            pageNumber: findPageNumberForSnippet(pages, uNum),
+            topics: uTopics,
+          };
+        });
 
         let textbooks = Array.isArray(parsed.textbooks)
           ? parsed.textbooks
@@ -186,9 +451,8 @@ Return ONLY valid JSON:
                 isRecommended: Boolean(b.isRecommended),
                 recommendationReason: String(b.recommendationReason || '').trim(),
               }))
-          : [];
+          : heuristic.textbooks;
 
-        // Guarantee at most one recommended textbook, and at least one if textbooks exist
         if (textbooks.length > 0) {
           let foundRec = false;
           textbooks = textbooks.map((b) => {
@@ -204,16 +468,48 @@ Return ONLY valid JSON:
             return { ...b, isRecommended: false, recommendationReason: '' };
           });
           if (!foundRec) {
-            textbooks[0].isRecommended = true;
-            textbooks[0].recommendationReason =
+            const firstTb = textbooks.find((b) => b.category === 'textbook') || textbooks[0];
+            firstTb.isRecommended = true;
+            firstTb.recommendationReason =
               'Primary recommended textbook for clear concepts and exam-aligned examples.';
           }
         }
 
+        const subjectName = String(
+          fallbackSubjectName || parsed.metadata?.subjectName || heuristic.subjectName || 'General Course'
+        ).trim();
+
+        const eResources =
+          Array.isArray(parsed.eResources) && parsed.eResources.length > 0
+            ? parsed.eResources
+                .filter((e) => e && e.url)
+                .map((e, i) => ({
+                  title: String(e.title || `E-Resource ${i + 1}`).trim(),
+                  url: String(e.url).replace(/\s+/g, '').trim(),
+                }))
+            : heuristic.eResources;
+
         return {
-          subjectName: String(parsed.subjectName || fallbackSubjectName || 'General Course').trim(),
-          topics,
+          subjectName,
+          metadata: {
+            university: String(parsed.metadata?.university || heuristic.metadata.university || '').trim(),
+            regulation: String(parsed.metadata?.regulation || heuristic.metadata.regulation || '').trim(),
+            branch: String(parsed.metadata?.branch || heuristic.metadata.branch || '').trim(),
+            yearSemester: String(parsed.metadata?.yearSemester || heuristic.metadata.yearSemester || '').trim(),
+            subjectName,
+            subjectCode: String(parsed.metadata?.subjectCode || heuristic.metadata.subjectCode || '').trim(),
+            credits: String(parsed.metadata?.credits || heuristic.metadata.credits || '').trim(),
+            courseObjectives: Array.isArray(parsed.metadata?.courseObjectives)
+              ? parsed.metadata.courseObjectives.map(String)
+              : heuristic.metadata.courseObjectives,
+            courseOutcomes: Array.isArray(parsed.metadata?.courseOutcomes)
+              ? parsed.metadata.courseOutcomes.map(String)
+              : heuristic.metadata.courseOutcomes,
+          },
+          units,
+          topics: flattenUnitsToTopics(units),
           textbooks,
+          eResources,
           source: 'gemini',
         };
       }
@@ -222,7 +518,7 @@ Return ONLY valid JSON:
     }
   }
 
-  return heuristicExtractSyllabus(text, fallbackSubjectName);
+  return heuristic;
 }
 
 async function inferSubtopicsForTopic({ syllabus, topic, textbookTitle }) {
@@ -427,11 +723,25 @@ async function generateStudentFriendlyExplanation({
     }
   }
 
+  const retrieval = retrieveTextbookContextForSubtopic({
+    syllabus,
+    bookTitle: effectiveBook,
+    subtopicId: topic.id,
+    subtopicTitle,
+  });
+
   const cached = (syllabus.explanationCache || []).find((c) => c.cacheKey === cacheKey);
   if (cached && cached.source === 'gemini' && cached.textbookExplanation) {
     cached.hitCount = (cached.hitCount || 1) + 1;
     await syllabus.save();
-    return { explanation: cached, cached: true, onlineSource };
+    return {
+      explanation: cached,
+      cached: true,
+      onlineSource,
+      textbookCitations: retrieval.citations,
+      groundingMode: retrieval.groundingMode,
+      retrievalMessage: retrieval.message,
+    };
   }
 
   const client = getGeminiClient();
@@ -443,9 +753,14 @@ async function generateStudentFriendlyExplanation({
       const onlineContextBlock = onlineSource
         ? `\nOnline Textbook Reference (${onlineSource.fetchedFrom}):\n${onlineSource.summary}${onlineSource.topics?.length ? `\nBook Topics: ${onlineSource.topics.join(', ')}` : ''}`
         : '';
+      const verifiedPdfBlock = retrieval.covered
+        ? `\nVerified Uploaded Textbook Excerpts:\n${retrieval.citations
+            .map((c) => `[${c.chapterTitle}, p. ${c.pageNumber}]: ${c.excerpt}`)
+            .join('\n')}`
+        : '';
 
       const prompt = `You are MindForge AI's Academic Textbook Tutor.
-Explain the sub-topic "${subtopicTitle}" (under "${topic.title}" in "${syllabus.subjectName}") using ONLY the terminology, formal definitions, notation, examples, and structure of the selected textbook: "${effectiveBook}".${onlineContextBlock}
+Explain the sub-topic "${subtopicTitle}" (under "${topic.title}" in "${syllabus.subjectName}") using ONLY the terminology, formal definitions, notation, examples, and structure of the selected textbook: "${effectiveBook}".${onlineContextBlock}${verifiedPdfBlock}
 Respond ENTIRELY in ${validLang} (keep standard technical terms, formulas, and diagram labels in English if standard in "${effectiveBook}").
 
 STRICT TEXTBOOK-ONLY RULES:
@@ -613,7 +928,14 @@ Return ONLY valid JSON:
     await syllabus.save();
   }
 
-  return { explanation: entry, cached: false, onlineSource };
+  return {
+    explanation: entry,
+    cached: false,
+    onlineSource,
+    textbookCitations: retrieval.citations,
+    groundingMode: retrieval.groundingMode,
+    retrievalMessage: retrieval.message,
+  };
 }
 
 async function generateSubtopicFlashcards(subjectName, topicTitle, subtopicTitle, textbookTitle) {
@@ -865,7 +1187,15 @@ async function getOrGenerateShortNotes({
   const bookRecord = (syllabus.textbooks || []).find(
     (b) => b.title?.toLowerCase() === selectedTextbooks.toLowerCase()
   );
-  const textbookExcerpt = bookRecord?.onlineSource?.summary || (syllabus.extractedText || '').slice(0, 1200) || 'Not provided';
+  const retrieval = retrieveTextbookContextForSubtopic({
+    syllabus,
+    bookTitle: selectedTextbooks,
+    subtopicId: topic.id,
+    subtopicTitle,
+  });
+  const textbookExcerpt = retrieval.covered
+    ? retrieval.citations.map((c) => `[${c.chapterTitle}, p.${c.pageNumber}] ${c.excerpt}`).join('\n')
+    : bookRecord?.onlineSource?.summary || (syllabus.extractedText || '').slice(0, 1200) || 'Not provided';
 
   const client = getGeminiClient();
   let data = null;

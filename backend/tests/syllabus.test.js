@@ -1,4 +1,6 @@
 const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
 const {
   makeCacheKey,
   paginateItems,
@@ -6,6 +8,11 @@ const {
   inferSubtopicsForTopic,
   getOrGenerateSubtopicAction,
 } = require('../src/services/syllabusService');
+const { extractTextFromPdfBuffer } = require('../src/services/pdfService');
+const {
+  detectChaptersFromPages,
+  retrieveTextbookContextForSubtopic,
+} = require('../src/services/syllabusLibraryService');
 
 async function run() {
   // 1. Cache key determinism & normalization
@@ -101,7 +108,51 @@ Textbooks:
   assert.strictEqual(cachedAction.cached, true, 'Action hub cache hit must skip Gemini');
   assert.strictEqual(cachedAction.payload.cards.length, 1);
 
-  console.log('ALL 5 SYLLABUS TESTS PASSED');
+  // 6. Textbook chapter detection & retrieval citations
+  const mockPages = [
+    { pageNumber: 1, text: 'Chapter 1: Introduction to Database Systems\nDBMS vs File System and Data Independence' },
+    { pageNumber: 2, text: 'Chapter 2: Entity Relationship Model\nEntities, attributes, specialization, generalization' },
+  ];
+  const chapters = detectChaptersFromPages(mockPages);
+  assert.strictEqual(chapters.length, 2, 'Should detect 2 chapters');
+  const retrievalHit = retrieveTextbookContextForSubtopic({
+    syllabus: {
+      uploadedTextbooks: [
+        {
+          bookTitle: 'Database Management Systems',
+          chunks: [
+            { chapterTitle: chapters[1].title, pageNumber: 2, text: mockPages[1].text },
+          ],
+          mappings: [
+            { subtopicId: 'er-1', chapterTitle: chapters[1].title, pageNumbers: [2], score: 1.5 },
+          ],
+        },
+      ],
+    },
+    bookTitle: 'Database Management Systems',
+    subtopicId: 'er-1',
+    subtopicTitle: 'Entity Relationship Model',
+  });
+  assert.strictEqual(retrievalHit.covered, true);
+  assert.strictEqual(retrievalHit.citations[0].pageNumber, 2);
+
+  // 7. Real DBMS R23 Syllabus PDF verification (if file exists on machine)
+  const r23Path = path.resolve('C:/Users/motup/OneDrive/Desktop/B.Tech_R23 II_Year_ AIDS_ Syllabus_ FINAL.pdf');
+  if (fs.existsSync(r23Path)) {
+    const extracted = await extractTextFromPdfBuffer(fs.readFileSync(r23Path), { allowOcr: false });
+    const dbmsParsed = await parseSyllabusWithAI(extracted.text, '', extracted.pages);
+    assert.ok(/database management systems/i.test(dbmsParsed.subjectName), 'Subject must be Database Management Systems');
+    assert.strictEqual(dbmsParsed.metadata.subjectCode, 'B23IT2101', 'Subject code must be B23IT2101');
+    assert.strictEqual(dbmsParsed.units.length, 5, 'Must extract all 5 DBMS units');
+    const prescribed = dbmsParsed.textbooks.filter((b) => b.category === 'textbook');
+    const refs = dbmsParsed.textbooks.filter((b) => b.category === 'reference');
+    assert.strictEqual(prescribed.length, 2, 'Must extract both prescribed textbooks');
+    assert.strictEqual(refs.length, 3, 'Must extract all 3 reference books');
+    assert.strictEqual(dbmsParsed.eResources.length, 2, 'Must extract both e-resource URLs');
+    console.log('VERIFIED REAL DBMS R23 PDF:', dbmsParsed.metadata.subjectCode, dbmsParsed.units.length, 'units,', prescribed.length, 'textbooks,', refs.length, 'references,', dbmsParsed.eResources.length, 'e-resources');
+  }
+
+  console.log('ALL 7 SYLLABUS TESTS PASSED');
 }
 
 run().catch((err) => {

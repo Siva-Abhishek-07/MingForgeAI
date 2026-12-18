@@ -150,7 +150,7 @@ export default function SyllabusExplorerPage() {
       setSubjectName('');
       setTitle('');
       if (fileInputRef.current) fileInputRef.current.value = '';
-      router.push(`/syllabus/${created._id}/select-topics`);
+      router.push(`/syllabus/${created._id}`);
     } catch (err: any) {
       setError(err.message || 'Failed to upload syllabus PDF');
     } finally {
@@ -290,11 +290,10 @@ export default function SyllabusExplorerPage() {
             onDragLeave={() => setDragActive(false)}
             onDrop={handleDrop}
             onClick={() => fileInputRef.current?.click()}
-            className={`border-2 border-dashed rounded-xl p-5 text-center cursor-pointer transition ${
-              dragActive
-                ? 'border-orange-400 bg-orange-500/10'
-                : 'border-slate-700/80 hover:border-orange-500/50 bg-slate-900/40'
-            }`}
+            className={`border-2 border-dashed rounded-xl p-5 text-center cursor-pointer transition ${dragActive
+              ? 'border-orange-400 bg-orange-500/10'
+              : 'border-slate-700/80 hover:border-orange-500/50 bg-slate-900/40'
+              }`}
           >
             <input
               ref={fileInputRef}
@@ -349,11 +348,10 @@ export default function SyllabusExplorerPage() {
             {syllabi.map((s) => (
               <div
                 key={s._id}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-medium transition ${
-                  activeSyllabus?._id === s._id
-                    ? 'bg-orange-500/15 border-orange-500/50 text-orange-300'
-                    : 'bg-slate-900/60 border-slate-800 text-slate-300 hover:border-slate-700'
-                }`}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-medium transition ${activeSyllabus?._id === s._id
+                  ? 'bg-orange-500/15 border-orange-500/50 text-orange-300'
+                  : 'bg-slate-900/60 border-slate-800 text-slate-300 hover:border-slate-700'
+                  }`}
               >
                 <button type="button" onClick={() => selectSyllabus(s)} className="text-left">
                   {s.title || s.subjectName}
@@ -379,17 +377,17 @@ export default function SyllabusExplorerPage() {
               </div>
               <div className="flex flex-wrap gap-2">
                 <Link
-                  href={`/syllabus/${activeSyllabus._id}/select-topics`}
+                  href={`/syllabus/${activeSyllabus._id}`}
                   className="btn-primary px-4 py-2 rounded-xl text-xs flex items-center gap-1.5"
                 >
-                  Select Units &amp; Topics
+                  Open Interactive Tree &amp; Textbooks
                   <ChevronRight className="w-4 h-4" />
                 </Link>
                 <Link
-                  href={`/syllabus/${activeSyllabus._id}/selected`}
+                  href={`/syllabus/${activeSyllabus._id}/learn`}
                   className="px-4 py-2 rounded-xl border border-slate-700 text-xs font-semibold text-slate-200 hover:border-orange-500/50"
                 >
-                  Open Selected Topics
+                  Open Learning Workspace
                 </Link>
               </div>
             </div>
@@ -414,11 +412,10 @@ export default function SyllabusExplorerPage() {
                         key={`${book.title}-${idx}`}
                         type="button"
                         onClick={() => handleOpenBookPreview(book)}
-                        className={`text-left p-4 rounded-xl border transition space-y-1.5 ${
-                          isSelected
-                            ? 'bg-orange-500/10 border-orange-500/60'
-                            : 'bg-slate-900/60 border-slate-800 hover:border-slate-700'
-                        }`}
+                        className={`text-left p-4 rounded-xl border transition space-y-1.5 ${isSelected
+                          ? 'bg-orange-500/10 border-orange-500/60'
+                          : 'bg-slate-900/60 border-slate-800 hover:border-slate-700'
+                          }`}
                       >
                         <div className="flex items-start justify-between gap-2">
                           <span className="text-sm font-bold text-slate-100">{book.title}</span>
@@ -456,22 +453,20 @@ export default function SyllabusExplorerPage() {
                 <button
                   type="button"
                   onClick={() => setSelectedTextbook('Standard Curriculum / General Syllabus Mode')}
-                  className={`px-3 py-1.5 rounded-lg border ${
-                    selectedTextbook === 'Standard Curriculum / General Syllabus Mode'
-                      ? 'bg-purple-500/20 border-purple-500/50 text-purple-200'
-                      : 'border-slate-800 text-slate-400 hover:text-slate-200'
-                  }`}
+                  className={`px-3 py-1.5 rounded-lg border ${selectedTextbook === 'Standard Curriculum / General Syllabus Mode'
+                    ? 'bg-purple-500/20 border-purple-500/50 text-purple-200'
+                    : 'border-slate-800 text-slate-400 hover:text-slate-200'
+                    }`}
                 >
                   Standard Curriculum / General Syllabus Mode
                 </button>
                 <button
                   type="button"
                   onClick={() => setSelectedTextbook('__custom__')}
-                  className={`px-3 py-1.5 rounded-lg border ${
-                    selectedTextbook === '__custom__'
-                      ? 'bg-purple-500/20 border-purple-500/50 text-purple-200'
-                      : 'border-slate-800 text-slate-400 hover:text-slate-200'
-                  }`}
+                  className={`px-3 py-1.5 rounded-lg border ${selectedTextbook === '__custom__'
+                    ? 'bg-purple-500/20 border-purple-500/50 text-purple-200'
+                    : 'border-slate-800 text-slate-400 hover:text-slate-200'
+                    }`}
                 >
                   Type Custom Textbook
                 </button>
@@ -502,11 +497,10 @@ export default function SyllabusExplorerPage() {
                       key={topic.id}
                       type="button"
                       onClick={() => handleSelectTopic(topic)}
-                      className={`w-full text-left p-3 rounded-xl border transition flex items-center justify-between gap-2 ${
-                        selectedTopic?.id === topic.id
-                          ? 'bg-orange-500/15 border-orange-500/50 text-slate-100'
-                          : 'bg-slate-900/60 border-slate-800 text-slate-300 hover:border-slate-700'
-                      }`}
+                      className={`w-full text-left p-3 rounded-xl border transition flex items-center justify-between gap-2 ${selectedTopic?.id === topic.id
+                        ? 'bg-orange-500/15 border-orange-500/50 text-slate-100'
+                        : 'bg-slate-900/60 border-slate-800 text-slate-300 hover:border-slate-700'
+                        }`}
                     >
                       <div>
                         {topic.unitLabel && (
@@ -543,11 +537,10 @@ export default function SyllabusExplorerPage() {
                         key={sub.id || idx}
                         type="button"
                         onClick={() => handleExplainSubtopic(sub.title)}
-                        className={`w-full text-left p-3 rounded-xl border transition flex items-center justify-between gap-2 ${
-                          selectedSubtopic === sub.title
-                            ? 'bg-purple-500/15 border-purple-500/50 text-slate-100'
-                            : 'bg-slate-900/60 border-slate-800 text-slate-300 hover:border-slate-700'
-                        }`}
+                        className={`w-full text-left p-3 rounded-xl border transition flex items-center justify-between gap-2 ${selectedSubtopic === sub.title
+                          ? 'bg-purple-500/15 border-purple-500/50 text-slate-100'
+                          : 'bg-slate-900/60 border-slate-800 text-slate-300 hover:border-slate-700'
+                          }`}
                       >
                         <span className="text-xs font-medium">
                           {idx + 1}. {sub.title}
@@ -579,11 +572,10 @@ export default function SyllabusExplorerPage() {
                             handleExplainSubtopic(selectedSubtopic, lang);
                           }
                         }}
-                        className={`flex-1 py-2 rounded-xl text-xs font-semibold border transition ${
-                          language === lang
-                            ? 'bg-orange-500 text-white border-orange-500'
-                            : 'bg-slate-900/60 border-slate-800 text-slate-300 hover:border-slate-700'
-                        }`}
+                        className={`flex-1 py-2 rounded-xl text-xs font-semibold border transition ${language === lang
+                          ? 'bg-orange-500 text-white border-orange-500'
+                          : 'bg-slate-900/60 border-slate-800 text-slate-300 hover:border-slate-700'
+                          }`}
                       >
                         {lang}
                       </button>

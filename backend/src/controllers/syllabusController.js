@@ -15,6 +15,17 @@ const {
 } = require('../services/syllabusService');
 const { updateBktMastery } = require('../services/bktService');
 const { recordStudyActivity, extractTimezoneOffset } = require('../services/streakService');
+const { indexUploadedTextbookPdf } = require('../services/syllabusLibraryService');
+
+function findSyllabusTopicById(syllabus, topicId) {
+  const direct = (syllabus.topics || []).find((t) => t.id === topicId);
+  if (direct) return direct;
+  for (const u of syllabus.units || []) {
+    const found = (u.topics || []).find((t) => t.id === topicId);
+    if (found) return found;
+  }
+  return null;
+}
 
 async function uploadSyllabus(req, res, next) {
   try {
@@ -25,12 +36,12 @@ async function uploadSyllabus(req, res, next) {
     const fallbackSubject = (req.body?.subjectName || '').trim();
     const customTitle = (req.body?.title || '').trim();
 
-    const { text } = await extractTextFromPdfBuffer(req.file.buffer);
+    const { text, pages, isScanned, extractionMethod } = await extractTextFromPdfBuffer(req.file.buffer);
     if (!text || text.length < 10) {
       return res.status(400).json({ error: 'Could not extract readable text from this PDF.' });
     }
 
-    const parsed = await parseSyllabusWithAI(text, fallbackSubject);
+    const parsed = await parseSyllabusWithAI(text, fallbackSubject, pages);
     const finalSubjectName = fallbackSubject || parsed.subjectName || 'General Course';
 
     const escapedSubject = finalSubjectName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -82,9 +93,14 @@ async function uploadSyllabus(req, res, next) {
       title: customTitle || `${subject.name} Syllabus`,
       rawFileName: req.file.originalname,
       fileSize: req.file.size,
+      extractionMethod: extractionMethod || 'pdf-text',
+      isScanned: Boolean(isScanned),
       extractedText: text.slice(0, 40000),
+      metadata: parsed.metadata || { subjectName: subject.name },
+      eResources: parsed.eResources || [],
       selectedTextbookTitle: recommendedBook,
       textbooks: parsed.textbooks,
+      units: parsed.units || [],
       topics: parsed.topics,
       aiExtractionSource: parsed.source,
     });
@@ -257,9 +273,9 @@ async function addCustomSubtopic(req, res, next) {
 
     const effectiveBook = String(
       textbookTitle ||
-        syllabus.selectedTextbookTitle ||
-        syllabus.textbooks?.find((b) => b.isRecommended)?.title ||
-        'Standard Curriculum / General Syllabus Mode'
+      syllabus.selectedTextbookTitle ||
+      syllabus.textbooks?.find((b) => b.isRecommended)?.title ||
+      'Standard Curriculum / General Syllabus Mode'
     ).trim();
     const cacheKey = makeCacheKey(syllabus._id, topic.id, effectiveBook);
 
@@ -403,7 +419,7 @@ async function getOrInferSubtopics(req, res, next) {
       return res.status(404).json({ error: 'Syllabus not found.' });
     }
 
-    const topic = syllabus.topics.find((t) => t.id === topicId);
+    const topic = findSyllabusTopicById(syllabus, topicId);
     if (!topic) {
       return res.status(404).json({ error: 'Topic not found in this syllabus.' });
     }
@@ -437,7 +453,7 @@ async function explainSubtopic(req, res, next) {
       return res.status(404).json({ error: 'Syllabus not found.' });
     }
 
-    const topic = syllabus.topics.find((t) => t.id === topicId);
+    const topic = findSyllabusTopicById(syllabus, topicId);
     if (!topic) {
       return res.status(404).json({ error: 'Topic not found in this syllabus.' });
     }
@@ -496,7 +512,7 @@ async function generateShortNotes(req, res, next) {
       return res.status(404).json({ error: 'Syllabus not found.' });
     }
 
-    const topic = syllabus.topics.find((t) => t.id === topicId);
+    const topic = findSyllabusTopicById(syllabus, topicId);
     if (!topic) {
       return res.status(404).json({ error: 'Topic not found in this syllabus.' });
     }
@@ -510,6 +526,139 @@ async function generateShortNotes(req, res, next) {
     });
 
     res.json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function reviewSyllabus(req, res, next) {
+  try {
+    const syllabus = await Syllabus.findOne({ _id: req.params.id, userId: req.user._id });
+    if (!syllabus) {
+      return res.status(404).json({ error: 'Syllabus not found.' });
+    }
+
+    const { metadata, units, textbooks, eResources, title } = req.body || {};
+    if (title && String(title).trim()) syllabus.title = String(title).trim();
+    if (metadata && typeof metadata === 'object') {
+      syllabus.metadata = { ...(syllabus.metadata?.toObject ? syllabus.metadata.toObject() : syllabus.metadata), ...metadata };
+      if (metadata.subjectName) syllabus.subjectName = String(metadata.subjectName).trim();
+    }
+    if (Array.isArray(textbooks)) syllabus.textbooks = textbooks;
+    if (Array.isArray(eResources)) syllabus.eResources = eResources;
+    if (Array.isArray(units)) {
+      syllabus.units = units;
+      // Rebuild flattened topics for backward compatibility
+      const flat = [];
+      for (const u of units) {
+        const unitLabel = [u.unitNumber, u.unitTitle].filter(Boolean).join(' – ') || 'Unit';
+        for (const t of u.topics || []) {
+          flat.push({
+            id: t.id,
+            unitLabel,
+            title: t.title,
+            order: flat.length + 1,
+            source: 'pdf',
+            isSelected: Boolean(t.isSelected),
+          });
+        }
+      }
+      syllabus.topics = flat;
+    }
+
+    await syllabus.save();
+    res.json({ syllabus });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function saveHierarchySelections(req, res, next) {
+  try {
+    const syllabus = await Syllabus.findOne({ _id: req.params.id, userId: req.user._id });
+    if (!syllabus) {
+      return res.status(404).json({ error: 'Syllabus not found.' });
+    }
+
+    const { units, selectedTextbookTitle } = req.body || {};
+    if (Array.isArray(units)) {
+      syllabus.units = units;
+      const selectedTopicIds = new Set();
+      for (const u of units) {
+        for (const t of u.topics || []) {
+          const anySubSelected = (t.subtopics || []).some((s) => s.isSelected);
+          if (t.isSelected || anySubSelected) selectedTopicIds.add(String(t.id));
+        }
+      }
+      (syllabus.topics || []).forEach((t) => {
+        t.isSelected = selectedTopicIds.has(String(t.id));
+      });
+    }
+    if (selectedTextbookTitle && String(selectedTextbookTitle).trim()) {
+      syllabus.selectedTextbookTitle = String(selectedTextbookTitle).trim();
+    }
+
+    await syllabus.save();
+    res.json({ syllabus });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function uploadTextbookPdf(req, res, next) {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ error: 'Please upload a valid Textbook PDF file.' });
+    }
+    const syllabus = await Syllabus.findOne({ _id: req.params.id, userId: req.user._id });
+    if (!syllabus) {
+      return res.status(404).json({ error: 'Syllabus not found.' });
+    }
+
+    const bookTitle = (req.body?.bookTitle || syllabus.selectedTextbookTitle || req.file.originalname.replace(/\.pdf$/i, '')).trim();
+    const summary = await indexUploadedTextbookPdf({
+      syllabus,
+      bookTitle,
+      fileName: req.file.originalname,
+      buffer: req.file.buffer,
+    });
+
+    res.status(201).json({ indexedTextbook: summary });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function saveLearningProgress(req, res, next) {
+  try {
+    const { subtopicId, completed, savedNote } = req.body || {};
+    if (!subtopicId) {
+      return res.status(400).json({ error: 'subtopicId is required.' });
+    }
+    const syllabus = await Syllabus.findOne({ _id: req.params.id, userId: req.user._id });
+    if (!syllabus) {
+      return res.status(404).json({ error: 'Syllabus not found.' });
+    }
+
+    const existing = (syllabus.learningProgress || []).find((p) => p.subtopicId === subtopicId);
+    if (existing) {
+      if (typeof completed === 'boolean') existing.completed = completed;
+      if (typeof savedNote === 'string') existing.savedNote = savedNote;
+      existing.updatedAt = new Date();
+    } else {
+      syllabus.learningProgress.push({
+        subtopicId,
+        completed: Boolean(completed),
+        savedNote: typeof savedNote === 'string' ? savedNote : '',
+        updatedAt: new Date(),
+      });
+    }
+    await syllabus.save();
+    if (completed) {
+      await recordStudyActivity(req.user._id, extractTimezoneOffset(req)).catch(() => null);
+    }
+
+    res.json({ learningProgress: syllabus.learningProgress });
   } catch (err) {
     next(err);
   }
@@ -530,4 +679,8 @@ module.exports = {
   recordSubtopicQuizAttempt,
   previewTextbook,
   generateShortNotes,
+  reviewSyllabus,
+  saveHierarchySelections,
+  uploadTextbookPdf,
+  saveLearningProgress,
 };
