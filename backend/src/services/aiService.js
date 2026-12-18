@@ -102,6 +102,32 @@ Return ONLY valid JSON: { "topics": [...], "importantTopics": [...] }`;
   };
 }
 
+function shuffleOptions(q) {
+  if (!q || !Array.isArray(q.options) || q.options.length !== 4) return q;
+  const keys = ['A', 'B', 'C', 'D'];
+  const items = q.options.map((o) => ({
+    text: o.text,
+    misconceptionLabel: o.misconceptionLabel || '',
+    isCorrect: Boolean(o.isCorrect || o.key === q.correctAnswer),
+  }));
+  for (let i = items.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [items[i], items[j]] = [items[j], items[i]];
+  }
+  let newCorrect = 'A';
+  const shuffled = items.map((item, idx) => {
+    const key = keys[idx];
+    if (item.isCorrect) newCorrect = key;
+    return {
+      key,
+      text: item.text,
+      isCorrect: item.isCorrect,
+      misconceptionLabel: item.isCorrect ? '' : item.misconceptionLabel,
+    };
+  });
+  return { ...q, options: shuffled, correctAnswer: newCorrect };
+}
+
 async function generateQuizQuestions({
   subjectName,
   conceptName,
@@ -110,48 +136,35 @@ async function generateQuizQuestions({
   count = 4,
 }) {
   const client = getGeminiClient();
-  const contextSnippet = (materialText || '').slice(0, 8000);
+  const contextSnippet = (materialText || '').slice(0, 3000);
 
   if (client) {
     try {
-      const prompt = `You are an expert adaptive tutor for MindForge AI.
-Generate ${count} multiple-choice questions for:
-- Subject: ${subjectName}
-- Concept/Topic: ${conceptName}
-- Difficulty: ${difficulty}
-${contextSnippet ? `- Grounded Study Material:\n${contextSnippet}` : '- No uploaded PDF text provided; use standard academic curriculum for this concept.'}
+      const prompt = `Generate ${count} ${difficulty} MCQs for ${subjectName} (${conceptName}).
+${contextSnippet ? `Context:\n${contextSnippet}` : 'Use standard curriculum.'}
 
-CRITICAL REQUIREMENTS:
-1. Each question must have exactly 4 options with keys "A", "B", "C", "D".
-2. Exactly one option has "isCorrect": true.
-3. EVERY incorrect option MUST have a specific, diagnostic "misconceptionLabel" explaining the exact conceptual mistake a student makes if they pick it (e.g., "Confusing linear search O(n) with binary search O(log n)"). Never use generic labels like "Wrong answer".
-4. Include "explanation", "sourceCitation" (only cite the uploaded material if the info came from it, otherwise state "Standard curriculum knowledge").
+Rules:
+- Exactly 4 options (keys A, B, C, D), 1 with isCorrect: true.
+- Every wrong option needs a short specific misconceptionLabel.
+- Include brief explanation and sourceCitation.
+Return ONLY a JSON array.`;
 
-Return ONLY a valid JSON array of objects:
-[
-  {
-    "questionText": "...",
-    "options": [
-      { "key": "A", "text": "...", "isCorrect": false, "misconceptionLabel": "..." },
-      { "key": "B", "text": "...", "isCorrect": true, "misconceptionLabel": "" },
-      { "key": "C", "text": "...", "isCorrect": false, "misconceptionLabel": "..." },
-      { "key": "D", "text": "...", "isCorrect": false, "misconceptionLabel": "..." }
-    ],
-    "correctAnswer": "B",
-    "explanation": "...",
-    "difficulty": "${difficulty}",
-    "sourceCitation": "..."
-  }
-]`;
+      const timeoutPromise = new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('Gemini quiz generation timed out')), 14000)
+      );
 
-      const response = await client.models.generateContent({
-        model: getGeminiModel(),
-        contents: prompt,
-      });
+      const response = await Promise.race([
+        client.models.generateContent({
+          model: getGeminiModel(),
+          contents: prompt,
+          config: { responseMimeType: 'application/json' },
+        }),
+        timeoutPromise,
+      ]);
 
       const parsed = safeParseJson(response.text);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return { questions: parsed, source: 'gemini' };
+        return { questions: parsed.map(shuffleOptions), source: 'gemini' };
       }
     } catch (err) {
       console.warn('Gemini quiz generation failed:', err.message);

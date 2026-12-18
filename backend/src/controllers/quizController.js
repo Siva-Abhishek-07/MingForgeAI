@@ -83,9 +83,9 @@ async function generateQuiz(req, res, next) {
     });
 
     if (aiResult.questions && aiResult.questions.length > 0) {
-      for (const q of aiResult.questions) {
-        if (!q.questionText || !Array.isArray(q.options) || q.options.length !== 4) continue;
-        const created = await Question.create({
+      const docs = aiResult.questions
+        .filter((q) => q.questionText && Array.isArray(q.options) && q.options.length === 4)
+        .map((q) => ({
           subjectId: subject._id,
           conceptId: concept._id,
           conceptName: concept.name,
@@ -96,8 +96,9 @@ async function generateQuiz(req, res, next) {
           explanation: q.explanation || 'Review the core concept definition.',
           difficulty: q.difficulty || difficulty,
           sourceCitation: q.sourceCitation || (selectedMaterial ? selectedMaterial.title : 'Standard curriculum'),
-        });
-        questions.push(created);
+        }));
+      if (docs.length > 0) {
+        questions = await Question.insertMany(docs);
       }
     }
 
