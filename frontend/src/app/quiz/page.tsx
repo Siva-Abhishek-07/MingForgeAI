@@ -16,7 +16,7 @@ import { AppShell } from '@/components/AppShell';
 import { LoadingCard, ErrorBanner } from '@/components/StatusStates';
 import { PrerequisiteTrace, PrerequisiteTraceData } from '@/components/PrerequisiteTrace';
 import { ExplanationCard, ExplanationData } from '@/components/ExplanationModal';
-import { apiFetch } from '@/lib/api';
+import { apiFetch, getAssetUrl } from '@/lib/api';
 
 export default function QuizPage() {
   const [subjects, setSubjects] = useState<any[]>([]);
@@ -593,6 +593,26 @@ export default function QuizPage() {
               <h2 className="text-lg font-bold text-slate-100 leading-snug">
                 {currentQuestion.questionText}
               </h2>
+
+              {currentQuestion.sourceCitation && (
+                <div className="text-[11px] text-emerald-300 font-medium">
+                  Source: {currentQuestion.sourceCitation}
+                </div>
+              )}
+
+              {currentQuestion.figure?.imageUrl && (
+                <div className="rounded-xl border border-slate-700/80 bg-slate-950/70 p-3 space-y-1.5">
+                  <img
+                    src={getAssetUrl(currentQuestion.figure.imageUrl)}
+                    alt={currentQuestion.figure.caption || 'Textbook diagram'}
+                    className="max-h-56 mx-auto object-contain rounded-lg bg-slate-900"
+                  />
+                  <div className="text-[11px] text-slate-400 text-center">
+                    {currentQuestion.figure.caption}
+                    {currentQuestion.figure.textbookTitle ? ` — ${currentQuestion.figure.textbookTitle} (p.${currentQuestion.figure.pageNumber || 1})` : ''}
+                  </div>
+                </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {currentQuestion.options.map((opt: any) => {

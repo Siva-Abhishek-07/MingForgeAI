@@ -22,6 +22,12 @@ const questionSchema = new mongoose.Schema(
     explanation: { type: String, required: true },
     difficulty: { type: String, enum: ['Beginner', 'Intermediate', 'Advanced'], default: 'Intermediate' },
     sourceCitation: { type: String, default: '' },
+    figure: {
+      imageUrl: { type: String, default: '' },
+      caption: { type: String, default: '' },
+      textbookTitle: { type: String, default: '' },
+      pageNumber: { type: Number, default: 1 },
+    },
     isDiagnostic: { type: Boolean, default: false },
     isDemo: { type: Boolean, default: false },
   },

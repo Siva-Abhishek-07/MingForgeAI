@@ -6,6 +6,7 @@ const StudyMaterial = require('../models/StudyMaterial');
 const StudentAnswer = require('../models/StudentAnswer');
 const TeacherApproval = require('../models/TeacherApproval');
 const { generateQuizQuestions } = require('../services/aiService');
+const { retrieveTextbookContext } = require('../services/textbookService');
 const { updateTopicMastery } = require('../services/bktService');
 const { recordMisconception } = require('../services/misconceptionService');
 const { tracePrerequisiteGap } = require('../services/prerequisiteService');
@@ -21,6 +22,8 @@ function sanitizeQuestionForAssessment(q) {
     conceptName: obj.conceptName,
     questionText: obj.questionText,
     difficulty: obj.difficulty,
+    sourceCitation: obj.sourceCitation || '',
+    figure: obj.figure?.imageUrl ? obj.figure : undefined,
     options: (obj.options || []).map((o) => ({ key: o.key, text: o.text })),
   };
 }
@@ -60,15 +63,35 @@ async function generateQuiz(req, res, next) {
       });
     }
 
-    // Gather relevant uploaded study material text
+    // Gather strictly-scoped textbook + syllabus context (max 2 locked textbooks)
     let materialText = '';
     let selectedMaterial = null;
+    let lockedTextbooks = [];
+    let matchedFigures = [];
+
     if (materialId) {
       selectedMaterial = await StudyMaterial.findById(materialId).lean();
-      if (selectedMaterial) materialText = selectedMaterial.extractedText || '';
+      if (selectedMaterial) {
+        materialText = selectedMaterial.extractedText || '';
+        matchedFigures = (selectedMaterial.figures || []).map((f) => ({
+          ...f,
+          textbookTitle: selectedMaterial.title,
+        }));
+      }
     } else {
-      const mats = await StudyMaterial.find({ subjectId: subject._id }).limit(2).lean();
-      materialText = mats.map((m) => m.extractedText).join('\n\n');
+      const retrieved = await retrieveTextbookContext({
+        userId: req.user._id,
+        subjectId: subject._id,
+        query: `${concept.name} ${subject.name}`,
+        strictMode: true,
+      });
+      materialText = retrieved.contextText;
+      lockedTextbooks = retrieved.lockedTextbooks;
+      matchedFigures = retrieved.figures;
+      if (!materialText) {
+        const mats = await StudyMaterial.find({ subjectId: subject._id }).limit(2).lean();
+        materialText = mats.map((m) => m.extractedText).join('\n\n');
+      }
     }
 
     let questions = [];
@@ -80,23 +103,39 @@ async function generateQuiz(req, res, next) {
       materialText,
       difficulty,
       count: requestedCount,
+      lockedTextbooks,
     });
 
     if (aiResult.questions && aiResult.questions.length > 0) {
       const docs = aiResult.questions
         .filter((q) => q.questionText && Array.isArray(q.options) && q.options.length === 4)
-        .map((q) => ({
-          subjectId: subject._id,
-          conceptId: concept._id,
-          conceptName: concept.name,
-          materialId: selectedMaterial?._id,
-          questionText: q.questionText,
-          options: q.options,
-          correctAnswer: q.correctAnswer,
-          explanation: q.explanation || 'Review the core concept definition.',
-          difficulty: q.difficulty || difficulty,
-          sourceCitation: q.sourceCitation || (selectedMaterial ? selectedMaterial.title : 'Standard curriculum'),
-        }));
+        .map((q, idx) => {
+          const fig = matchedFigures.length > 0 ? matchedFigures[idx % matchedFigures.length] : null;
+          return {
+            subjectId: subject._id,
+            conceptId: concept._id,
+            conceptName: concept.name,
+            materialId: selectedMaterial?._id || lockedTextbooks[0]?._id,
+            questionText: q.questionText,
+            options: q.options,
+            correctAnswer: q.correctAnswer,
+            explanation: q.explanation || 'Review the core concept definition.',
+            difficulty: q.difficulty || difficulty,
+            sourceCitation:
+              q.sourceCitation ||
+              (selectedMaterial
+                ? selectedMaterial.title
+                : lockedTextbooks[0]?.title || 'Standard curriculum'),
+            figure: fig
+              ? {
+                  imageUrl: fig.imageUrl,
+                  caption: fig.caption,
+                  textbookTitle: fig.textbookTitle,
+                  pageNumber: fig.pageNumber || 1,
+                }
+              : undefined,
+          };
+        });
       if (docs.length > 0) {
         questions = await Question.insertMany(docs);
       }

@@ -4,6 +4,52 @@ const Concept = require('../models/Concept');
 const { extractTextFromPdfBuffer } = require('../services/pdfService');
 const { extractTopicsFromMaterial } = require('../services/aiService');
 const { recordStudyActivity, extractTimezoneOffset } = require('../services/streakService');
+const {
+  searchTextbooksOnline,
+  extractPagesAndFiguresFromPdf,
+  generateConceptSvgFigures,
+} = require('../services/textbookService');
+
+async function findOrCreateSubject(userId, subjectName, examDate) {
+  const escapedSubject = subjectName.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  let subject = await Subject.findOne({
+    userId,
+    name: new RegExp(`^${escapedSubject}$`, 'i'),
+  });
+  if (!subject) {
+    subject = await Subject.create({
+      name: subjectName.trim(),
+      userId,
+      examDate,
+    });
+  }
+  return subject;
+}
+
+async function ensureConceptsForTopics(subject, topics) {
+  for (const topic of topics) {
+    const slug = topic
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
+    if (!slug) continue;
+    await Concept.findOneAndUpdate(
+      { subjectId: subject._id, slug },
+      {
+        $setOnInsert: {
+          subjectId: subject._id,
+          subjectName: subject.name,
+          name: topic,
+          slug,
+          examWeight: 0.75,
+          estimatedHours: 1.5,
+          level: 1,
+        },
+      },
+      { upsert: true, new: true }
+    );
+  }
+}
 
 async function uploadMaterial(req, res, next) {
   try {
@@ -16,48 +62,52 @@ async function uploadMaterial(req, res, next) {
       return res.status(400).json({ error: 'Subject name is required.' });
     }
 
-    const escapedSubject = subjectName.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    let subject = await Subject.findOne({
-      userId: req.user._id,
-      name: new RegExp(`^${escapedSubject}$`, 'i'),
-    });
-    if (!subject) {
-      subject = await Subject.create({
-        name: subjectName.trim(),
+    const subject = await findOrCreateSubject(req.user._id, subjectName, req.user.examDate);
+
+    if (materialType === 'textbook') {
+      const textbookCount = await StudyMaterial.countDocuments({
         userId: req.user._id,
-        examDate: req.user.examDate,
+        subjectId: subject._id,
+        materialType: 'textbook',
       });
+      if (textbookCount >= 2) {
+        return res.status(400).json({
+          error: `Maximum 2 textbooks allowed for ${subject.name}. Delete an existing textbook to replace it.`,
+        });
+      }
     }
 
-    const { text } = await extractTextFromPdfBuffer(req.file.buffer);
+    const folderKey = `${req.user._id}-${Date.now()}`;
+    let text = '';
+    let chunks = [];
+    let chapters = [];
+    let figures = [];
+
+    try {
+      const rich = await extractPagesAndFiguresFromPdf(req.file.buffer, folderKey);
+      text = rich.fullText;
+      chunks = rich.chunks;
+      chapters = rich.chapters;
+      figures = rich.figures;
+    } catch {
+      const fallback = await extractTextFromPdfBuffer(req.file.buffer);
+      text = fallback.text;
+    }
+
     if (!text || text.length < 10) {
       return res.status(400).json({ error: 'Could not extract readable text from this PDF.' });
     }
 
     const aiExtracted = await extractTopicsFromMaterial(text, subject.name, materialType);
+    await ensureConceptsForTopics(subject, aiExtracted.topics);
 
-    // Ensure extracted topics exist as Concept nodes in the graph
-    for (const topic of aiExtracted.topics) {
-      const slug = topic
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-|-$/g, '');
-      if (!slug) continue;
-      await Concept.findOneAndUpdate(
-        { subjectId: subject._id, slug },
-        {
-          $setOnInsert: {
-            subjectId: subject._id,
-            subjectName: subject.name,
-            name: topic,
-            slug,
-            examWeight: 0.75,
-            estimatedHours: 1.5,
-            level: 1,
-          },
-        },
-        { upsert: true, new: true }
-      );
+    if (materialType === 'textbook' && figures.length === 0) {
+      figures = generateConceptSvgFigures({
+        folderKey,
+        textbookTitle: title ? title.trim() : req.file.originalname.replace(/\.pdf$/i, ''),
+        subjectName: subject.name,
+        topics: aiExtracted.topics,
+      });
     }
 
     const material = await StudyMaterial.create({
@@ -68,6 +118,10 @@ async function uploadMaterial(req, res, next) {
       materialType,
       fileName: req.file.originalname,
       fileSize: req.file.size,
+      isLockedTextbook: materialType === 'textbook',
+      chapters,
+      chunks,
+      figures,
       extractedText: text.slice(0, 40000),
       extractedTopics: aiExtracted.topics,
       importantTopics: aiExtracted.importantTopics,
@@ -213,10 +267,149 @@ async function generateFlashcards(req, res, next) {
   }
 }
 
+async function searchTextbook(req, res, next) {
+  try {
+    const { query } = req.body || {};
+    if (!query || !String(query).trim()) {
+      return res.status(400).json({ error: 'Textbook search query is required.' });
+    }
+    const results = await searchTextbooksOnline(String(query).trim());
+    res.json({ results });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function linkTextbook(req, res, next) {
+  try {
+    const {
+      subjectName,
+      title,
+      authors = [],
+      isbn = '',
+      sourceUrl = '',
+      coverUrl = '',
+      description = '',
+      subjects = [],
+      openAccessPdfUrl = '',
+    } = req.body || {};
+
+    if (!subjectName || !title) {
+      return res.status(400).json({ error: 'subjectName and textbook title are required.' });
+    }
+
+    const subject = await findOrCreateSubject(req.user._id, subjectName, req.user.examDate);
+    const textbookCount = await StudyMaterial.countDocuments({
+      userId: req.user._id,
+      subjectId: subject._id,
+      materialType: 'textbook',
+    });
+    if (textbookCount >= 2) {
+      return res.status(400).json({
+        error: `Maximum 2 textbooks allowed for ${subject.name}. Delete an existing textbook to add another.`,
+      });
+    }
+
+    const folderKey = `${req.user._id}-${Date.now()}`;
+    let text = '';
+    let chunks = [];
+    let chapters = [];
+    let figures = [];
+    let fileSize = 0;
+
+    if (openAccessPdfUrl && /^https?:\/\//i.test(openAccessPdfUrl)) {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 8000);
+        const pdfRes = await fetch(openAccessPdfUrl, { signal: controller.signal });
+        clearTimeout(timer);
+        if (pdfRes.ok && (pdfRes.headers.get('content-type') || '').includes('pdf')) {
+          const arrBuf = await pdfRes.arrayBuffer();
+          const buf = Buffer.from(arrBuf);
+          if (buf.length > 500 && buf.length <= 20 * 1024 * 1024) {
+            fileSize = buf.length;
+            const rich = await extractPagesAndFiguresFromPdf(buf, folderKey);
+            text = rich.fullText;
+            chunks = rich.chunks;
+            chapters = rich.chapters;
+            figures = rich.figures;
+          }
+        }
+      } catch {
+        // Fall back to metadata + syllabus grounding if remote PDF download fails
+      }
+    }
+
+    if (!text) {
+      const topicList = Array.isArray(subjects) ? subjects.slice(0, 12) : [];
+      text = [
+        `Textbook: ${title}`,
+        authors.length ? `Authors: ${authors.join(', ')}` : '',
+        isbn ? `ISBN: ${isbn}` : '',
+        description || `Reference textbook for ${subject.name}.`,
+        topicList.length ? `Covered topics: ${topicList.join(', ')}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      chunks = [
+        {
+          pageNumber: 1,
+          chapter: 'Overview & Syllabus Alignment',
+          text,
+        },
+      ];
+      fileSize = Buffer.byteLength(text, 'utf8');
+    }
+
+    const aiExtracted = await extractTopicsFromMaterial(text, subject.name, 'textbook');
+    const mergedTopics = Array.from(new Set([...(subjects || []).slice(0, 6), ...aiExtracted.topics])).slice(0, 12);
+    await ensureConceptsForTopics(subject, mergedTopics);
+
+    if (figures.length === 0) {
+      figures = generateConceptSvgFigures({
+        folderKey,
+        textbookTitle: title.trim(),
+        subjectName: subject.name,
+        topics: mergedTopics,
+      });
+    }
+
+    const material = await StudyMaterial.create({
+      userId: req.user._id,
+      subjectId: subject._id,
+      subjectName: subject.name,
+      title: title.trim(),
+      materialType: 'textbook',
+      fileName: `${title.trim().replace(/[^a-z0-9]+/gi, '_').slice(0, 40)}.pdf`,
+      fileSize,
+      authors: Array.isArray(authors) ? authors : [],
+      isbn,
+      sourceUrl,
+      coverUrl,
+      isLockedTextbook: true,
+      chapters,
+      chunks,
+      figures,
+      extractedText: text.slice(0, 40000),
+      extractedTopics: mergedTopics,
+      importantTopics: aiExtracted.importantTopics,
+      aiExtractionSource: aiExtracted.source,
+    });
+
+    await recordStudyActivity(req.user._id, extractTimezoneOffset(req)).catch(() => null);
+    res.status(201).json({ material });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   uploadMaterial,
   getMaterials,
   deleteMaterial,
   getSubjectsAndConcepts,
   generateFlashcards,
+  searchTextbook,
+  linkTextbook,
 };

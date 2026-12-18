@@ -2,6 +2,7 @@ const StudyMaterial = require('../models/StudyMaterial');
 const Concept = require('../models/Concept');
 const { generatePersonalizedExplanation, answerAssistantQuestion } = require('../services/aiService');
 const { tracePrerequisiteGap } = require('../services/prerequisiteService');
+const { retrieveTextbookContext } = require('../services/textbookService');
 
 async function explainMistake(req, res, next) {
   try {
@@ -21,11 +22,20 @@ async function explainMistake(req, res, next) {
     }
 
     let materialContext = '';
+    let figures = [];
+    let citations = [];
     if (conceptId) {
       const concept = await Concept.findById(conceptId).lean();
       if (concept) {
-        const mats = await StudyMaterial.find({ subjectId: concept.subjectId }).limit(2).lean();
-        materialContext = mats.map((m) => m.extractedText).join('\n');
+        const retrieved = await retrieveTextbookContext({
+          userId: req.user._id,
+          subjectId: concept.subjectId,
+          query: `${conceptName} ${misconceptionLabel || ''}`,
+          strictMode: true,
+        });
+        materialContext = retrieved.contextText;
+        figures = retrieved.figures;
+        citations = retrieved.citations;
       }
     }
 
@@ -41,7 +51,7 @@ async function explainMistake(req, res, next) {
       materialContext,
     });
 
-    res.json(result);
+    res.json({ ...result, figures, citations });
   } catch (err) {
     next(err);
   }
@@ -67,23 +77,27 @@ async function diagnosePrerequisites(req, res, next) {
 
 async function chatAssistant(req, res, next) {
   try {
-    const { question, topic = '', language = 'English' } = req.body || {};
+    const { question, topic = '', language = 'English', subjectId = '', strictMode = true } = req.body || {};
     if (!question || !String(question).trim()) {
       return res.status(400).json({ error: 'question is required.' });
     }
 
-    const mats = await StudyMaterial.find({
-      $or: [{ userId: req.user._id }, { isDemo: true }],
-    })
-      .limit(2)
-      .lean();
-    const materialContext = mats.map((m) => m.extractedText).join('\n');
+    const retrieved = await retrieveTextbookContext({
+      userId: req.user._id,
+      subjectId: subjectId || undefined,
+      query: `${topic} ${question}`,
+      strictMode: Boolean(strictMode),
+    });
 
     const result = await answerAssistantQuestion({
       question: String(question).trim(),
       topic: String(topic || '').trim(),
       language,
-      materialContext,
+      materialContext: retrieved.contextText,
+      strictMode: Boolean(strictMode),
+      lockedTextbooks: retrieved.lockedTextbooks,
+      figures: retrieved.figures,
+      citations: retrieved.citations,
     });
 
     res.json(result);
