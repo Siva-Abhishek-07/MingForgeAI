@@ -762,10 +762,10 @@ async function generateStudentFriendlyExplanation({
   subtopicTitle,
   textbookTitle,
   language = 'English',
-  level = 'Beginner',
+  level = 'Comprehensive',
 }) {
   const validLang = ['English', 'Telugu', 'Hindi'].includes(language) ? language : 'English';
-  const validLevel = ['Beginner', 'Intermediate', 'Advanced'].includes(level) ? level : 'Beginner';
+  const validLevel = 'Comprehensive';
   const effectiveBook = String(textbookTitle || 'Standard Curriculum / General Syllabus Mode').trim();
   const cacheKey = makeCacheKey(
     syllabus._id,
@@ -774,7 +774,7 @@ async function generateStudentFriendlyExplanation({
     effectiveBook,
     validLang,
     validLevel,
-    'v16-gunshot-3line'
+    'v17-unified-deep-lesson'
   );
 
   // Gather or reuse online textbook metadata without requiring PDF upload
@@ -938,11 +938,7 @@ async function generateStudentFriendlyExplanation({
         : '';
 
       const levelGuidance =
-        validLevel === 'Beginner'
-          ? 'BEGINNER LEVEL (CONCISE EXAM BASELINE — SMALLEST DATA VOLUME OF THE 3 LEVELS): Keep all headings populated, but keep explanations crisp, simple, and focused on minimum exam-ready essentials (~130-170 words in simpleExplanation, 4-5 detailedWorking steps, 1-2 simple practicalExamples, 4 terminology terms, 2 advantages/disadvantages, 4 quickRevision bullets, 2 checkYourUnderstanding items).'
-          : validLevel === 'Intermediate'
-          ? 'INTERMEDIATE LEVEL (MEDIUM TEXTBOOK DEPTH — MORE DATA THAN BEGINNER, LESS THAN ADVANCED): Keep all headings populated with standard university textbook depth, formal terminology, and thorough walkthroughs (~260-340 words in simpleExplanation, 6 detailedWorking steps, 2 full practicalExamples, 6 terminology terms, 3-4 advantages/disadvantages, 5-6 quickRevision bullets, 3 checkYourUnderstanding items).'
-          : 'ADVANCED LEVEL (MAXIMUM DEPTH & HIGHEST DATA VOLUME — MORE DATA THAN BOTH BEGINNER AND INTERMEDIATE): Keep all headings populated and provide the most comprehensive, in-depth master coverage including formal invariants, complexity/trade-offs, edge cases, and system design (~420-550+ words in simpleExplanation, 7-9 detailedWorking steps, 3-4 detailed practicalExamples including edge cases, 7-10 terminology terms, 4-5 advantages/disadvantages, 6-8 quickRevision bullets, 4 checkYourUnderstanding items).';
+        'COMPREHENSIVE TEXTBOOK-GRADE LESSON (MAXIMUM DEPTH & BEGINNER-TO-EXAM CLARITY): Explain from first principles in simple English while giving complete, in-depth university exam coverage (~450-600+ words in simpleExplanation, 6 learningObjectives, 6 basicConcepts, 6 subtopicsCovered, 5 formulasAndDerivations, 3 comparisonTables, 7-9 detailedWorking steps, 3-4 practicalExamples, 8-10 terminology terms, 4-5 advantages/disadvantages, 6-8 quickRevision bullets, 4-6 checkYourUnderstanding items).';
 
       const prompt = `You are MindForge AI's Master Textbook Teacher.
 Teach "${subtopicTitle}" (under "${topic.title}" in "${syllabus.subjectName}") using the terminology, notation, and structure of "${effectiveBook}".${approvedKnowledgeBlock}${verifiedPdfBlock}${onlineContextBlock}
@@ -1072,12 +1068,20 @@ Return ONLY valid JSON:
         const hasExamDiagram = Boolean(parsed.examDiagram?.hasExamDiagram && rawExamEls.length >= 2);
         const allowedShapes = ['rect', 'oval', 'diamond', 'cylinder', 'layer', 'circle'];
 
-        const levelCaps =
-          validLevel === 'Beginner'
-            ? { objectives: 2, concepts: 2, subtopics: 2, formulas: 1, tables: 1, steps: 4, examples: 1, terms: 4, pros: 2, mistakes: 2, rev: 4, checks: 2 }
-            : validLevel === 'Intermediate'
-            ? { objectives: 4, concepts: 4, subtopics: 4, formulas: 3, tables: 2, steps: 6, examples: 2, terms: 6, pros: 3, mistakes: 3, rev: 6, checks: 4 }
-            : { objectives: 6, concepts: 6, subtopics: 6, formulas: 5, tables: 3, steps: 9, examples: 4, terms: 10, pros: 5, mistakes: 5, rev: 8, checks: 6 };
+        const levelCaps = {
+          objectives: 6,
+          concepts: 6,
+          subtopics: 6,
+          formulas: 5,
+          tables: 3,
+          steps: 9,
+          examples: 4,
+          terms: 10,
+          pros: 5,
+          mistakes: 5,
+          rev: 8,
+          checks: 6,
+        };
 
         payload = {
           level: validLevel,

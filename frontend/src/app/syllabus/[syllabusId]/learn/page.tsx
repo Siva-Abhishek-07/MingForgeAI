@@ -38,7 +38,6 @@ import { apiFetch } from '@/lib/api';
 
 type LearnTab = 'explanation' | 'diagrams' | 'animation' | 'notes' | 'pyq' | 'quiz' | 'flashcards' | 'mindmap';
 type Language = 'English' | 'Telugu' | 'Hindi';
-type Level = 'Beginner' | 'Intermediate' | 'Advanced';
 
 interface SelectedItem {
   unitNumber: string;
@@ -60,7 +59,6 @@ export default function SyllabusLearnWorkspacePage() {
   const [activeIdx, setActiveIdx] = useState(0);
   const [activeTab, setActiveTab] = useState<LearnTab>('explanation');
   const [language, setLanguage] = useState<Language>('English');
-  const [level, setLevel] = useState<Level>('Beginner');
   const [revealedChecks, setRevealedChecks] = useState<Record<number, boolean>>({});
   const [revealedSolutions, setRevealedSolutions] = useState<Record<number, boolean>>({});
   const [checkCount, setCheckCount] = useState<number>(5);
@@ -236,7 +234,7 @@ export default function SyllabusLearnWorkspacePage() {
     syllabus?.textbooks?.find((b: any) => b.isRecommended)?.title ||
     'Standard Curriculum / General Syllabus Mode';
 
-  async function fetchExplanationAndNotes(item: SelectedItem, lang: Language = language, lvl: Level = level) {
+  async function fetchExplanationAndNotes(item: SelectedItem, lang: Language = language) {
     try {
       setError('');
       setLoadingContent(true);
@@ -261,7 +259,7 @@ export default function SyllabusLearnWorkspacePage() {
               subtopicTitle: item.subtopicTitle,
               textbookTitle: selectedBook,
               language: lang,
-              level: lvl,
+              level: 'Comprehensive',
             }),
           }
         ),
@@ -301,8 +299,8 @@ export default function SyllabusLearnWorkspacePage() {
       (p: any) => p.subtopicId === currentItem.subtopicId
     );
     setNoteDraft(saved?.savedNote || '');
-    fetchExplanationAndNotes(currentItem, language, level);
-  }, [currentItem?.subtopicId, language, level]);
+    fetchExplanationAndNotes(currentItem, language);
+  }, [currentItem?.subtopicId, language]);
 
   async function handleActionTab(tab: LearnTab) {
     setActiveTab(tab);
@@ -388,7 +386,7 @@ export default function SyllabusLearnWorkspacePage() {
           subtopicTitle: currentItem.subtopicTitle,
           textbookTitle: selectedBook,
           language,
-          level,
+          level: 'Comprehensive',
           count: targetCount,
         }),
       });
@@ -570,7 +568,7 @@ export default function SyllabusLearnWorkspacePage() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => fetchExplanationAndNotes(currentItem, language, level)}
+                          onClick={() => fetchExplanationAndNotes(currentItem, language)}
                           className="px-3 py-1.5 rounded-xl border border-slate-700 text-xs text-slate-300 hover:border-orange-500/50 flex items-center gap-1 cursor-pointer"
                         >
                           <RefreshCw className="w-3.5 h-3.5" />
@@ -666,22 +664,6 @@ export default function SyllabusLearnWorkspacePage() {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 text-xs">
-                        <div className="flex gap-1 border-r border-slate-800 pr-2">
-                          {(['Beginner', 'Intermediate', 'Advanced'] as Level[]).map((lvl) => (
-                            <button
-                              key={lvl}
-                              type="button"
-                              onClick={() => setLevel(lvl)}
-                              className={`px-2.5 py-1 rounded-lg border font-semibold cursor-pointer ${
-                                level === lvl
-                                  ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300'
-                                  : 'border-slate-800 text-slate-400'
-                              }`}
-                            >
-                              {lvl}
-                            </button>
-                          ))}
-                        </div>
                         <div className="flex gap-1">
                           {(['English', 'Telugu', 'Hindi'] as Language[]).map((lang) => (
                             <button
@@ -705,7 +687,7 @@ export default function SyllabusLearnWorkspacePage() {
                   {/* TAB: EXPLANATION (14-Section Deep Textbook Learning) */}
                   {activeTab === 'explanation' && (
                     loadingContent ? (
-                      <LoadingCard message={`Generating ${level}-level beginner-friendly explanation & diagrams...`} />
+                      <LoadingCard message="Generating comprehensive textbook-grounded explanation & diagrams..." />
                     ) : explanation ? (
                       <div className="glass-card p-6 space-y-5">
                         {explanation.sourceAttribution && (
@@ -786,7 +768,7 @@ export default function SyllabusLearnWorkspacePage() {
                         {(explanation.topicIntroduction?.whatIsIt || explanation.textbookExplanation || explanation.coreExplanation) && (
                           <div className="space-y-2">
                             <div className="text-xs font-bold text-sky-300 uppercase tracking-wide">
-                              1. Topic Introduction ({level})
+                              1. Topic Introduction
                             </div>
                             {explanation.topicIntroduction?.whatIsIt ? (
                               <div className="space-y-1.5 text-sm text-slate-200 leading-relaxed">

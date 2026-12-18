@@ -137,7 +137,7 @@ const explanationCacheSchema = new mongoose.Schema(
     subtopicTitle: { type: String, required: true },
     textbookTitle: { type: String, required: true },
     language: { type: String, enum: ['English', 'Telugu', 'Hindi'], default: 'English' },
-    level: { type: String, enum: ['Beginner', 'Intermediate', 'Advanced'], default: 'Beginner' },
+    level: { type: String, enum: ['Beginner', 'Intermediate', 'Advanced', 'Comprehensive'], default: 'Comprehensive' },
     headline: { type: String, required: true },
     intuition: { type: String, required: true },
     coreExplanation: { type: String, required: true },

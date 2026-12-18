@@ -176,9 +176,8 @@ Textbooks:
     subtopicTitle: 'Database Normalization',
     textbookTitle: 'Standard Curriculum / General Syllabus Mode',
     language: 'English',
-    level: 'Beginner',
   });
-  assert.strictEqual(firstExplain.explanation.level, 'Beginner');
+  assert.strictEqual(firstExplain.explanation.level, 'Comprehensive');
   assert.ok(
     firstExplain.explanation.topicIntroduction || firstExplain.explanation.coreExplanation,
     'Explanation must include topicIntroduction or coreExplanation'
