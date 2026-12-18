@@ -7,6 +7,7 @@ const PendingRegistration = require('../models/PendingRegistration');
 const { getJwtSecret } = require('../middleware/auth');
 const { generateOrAdaptStudyPlan } = require('../services/plannerService');
 const { sendOtpEmail } = require('../services/emailService');
+const { getLocalDateKey, extractTimezoneOffset } = require('../services/streakService');
 
 function hashOtp(otp, email) {
   return crypto.createHash('sha256').update(`${otp}:${email}`).digest('hex');
@@ -45,11 +46,7 @@ async function register(req, res, next) {
       name,
       email,
       password,
-      role = 'student',
-      subjects = [],
-      examDate,
-      availableStudyHoursPerDay = 3,
-      preferredLanguage = 'English',
+      confirmPassword,
     } = req.body;
 
     if (!name || !email || !password) {
@@ -63,25 +60,13 @@ async function register(req, res, next) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       return res.status(400).json({ error: 'Please enter a valid email address.' });
     }
+    if (confirmPassword !== undefined && password !== confirmPassword) {
+      return res.status(400).json({ error: 'Passwords do not match.' });
+    }
     if (password.length < 8 || !/(?=.*[A-Za-z])(?=.*\d)/.test(password)) {
       return res.status(400).json({
         error: 'Password must be at least 8 characters and include both a letter and a number.',
       });
-    }
-    const hours = Number(availableStudyHoursPerDay);
-    if (Number.isNaN(hours) || hours < 0.5 || hours > 16) {
-      return res.status(400).json({ error: 'Available study hours per day must be between 0.5 and 16.' });
-    }
-    if (examDate) {
-      const parsedDate = new Date(examDate);
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      if (Number.isNaN(parsedDate.getTime()) || parsedDate < today) {
-        return res.status(400).json({ error: 'Target exam date cannot be in the past.' });
-      }
-    }
-    if (!['English', 'Telugu', 'Hindi'].includes(preferredLanguage)) {
-      return res.status(400).json({ error: 'Preferred language must be English, Telugu, or Hindi.' });
     }
 
     const existing = await User.findOne({ email: cleanEmail });
@@ -90,35 +75,18 @@ async function register(req, res, next) {
     }
 
     const passwordHash = await bcrypt.hash(password, 10);
-    const parsedSubjects = Array.isArray(subjects)
-      ? subjects
-      : String(subjects)
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean);
 
     const user = await User.create({
       name: cleanName,
       email: cleanEmail,
       passwordHash,
       role: 'student',
-      subjects: parsedSubjects.length ? parsedSubjects : ['Data Structures & Algorithms'],
-      examDate: examDate ? new Date(examDate) : new Date(Date.now() + 21 * 86400000),
-      availableStudyHoursPerDay: Number(availableStudyHoursPerDay) || 3,
-      preferredLanguage,
+      subjects: [],
+      exams: [],
       studyStreak: 1,
     });
 
-    if (user.role === 'student') {
-      for (const sName of user.subjects) {
-        await Subject.create({
-          name: sName,
-          userId: user._id,
-          examDate: user.examDate,
-        });
-      }
-      await generateOrAdaptStudyPlan(user._id, 'Initial study plan created on registration').catch(() => {});
-    }
+    await generateOrAdaptStudyPlan(user._id, 'Initial study plan created on registration').catch(() => {});
 
     const token = signToken(user);
     res.status(201).json({ token, user: sanitizeUser(user) });
@@ -200,10 +168,6 @@ async function sendOtp(req, res, next) {
       email,
       password,
       confirmPassword,
-      subjects = [],
-      examDate,
-      availableStudyHoursPerDay = 3,
-      preferredLanguage = 'English',
     } = req.body;
 
     if (!name || !email || !password) {
@@ -245,14 +209,8 @@ async function sendOtp(req, res, next) {
     const otp = crypto.randomInt(100000, 1000000).toString();
     const otpHash = hashOtp(otp, cleanEmail);
     const passwordHash = await bcrypt.hash(password, 10);
-    const parsedSubjects = Array.isArray(subjects)
-      ? subjects
-      : String(subjects)
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean);
 
-    // Send email first — only persist & report success if Gmail SMTP succeeds
+    // Send email first — only persist & report success if delivery succeeds
     await sendOtpEmail(cleanEmail, otp);
 
     await PendingRegistration.findOneAndUpdate(
@@ -261,10 +219,7 @@ async function sendOtp(req, res, next) {
         email: cleanEmail,
         name: cleanName,
         passwordHash,
-        subjects: parsedSubjects.length ? parsedSubjects : ['Data Structures & Algorithms'],
-        examDate: examDate ? new Date(examDate) : new Date(Date.now() + 21 * 86400000),
-        availableStudyHoursPerDay: Number(availableStudyHoursPerDay) || 3,
-        preferredLanguage: ['English', 'Telugu', 'Hindi'].includes(preferredLanguage) ? preferredLanguage : 'English',
+        subjects: [],
         otpHash,
         otpExpiresAt: new Date(Date.now() + 5 * 60 * 1000),
         attempts: 0,
@@ -328,20 +283,11 @@ async function verifyOtp(req, res, next) {
       email: pending.email,
       passwordHash: pending.passwordHash,
       role: 'student',
-      subjects: pending.subjects,
-      examDate: pending.examDate,
-      availableStudyHoursPerDay: pending.availableStudyHoursPerDay,
-      preferredLanguage: pending.preferredLanguage,
+      subjects: [],
+      exams: [],
       studyStreak: 1,
     });
 
-    for (const sName of user.subjects) {
-      await Subject.create({
-        name: sName,
-        userId: user._id,
-        examDate: user.examDate,
-      });
-    }
     await generateOrAdaptStudyPlan(user._id, 'Initial study plan created on verified registration').catch(() => {});
     await pending.deleteOne();
 
@@ -417,11 +363,15 @@ async function addExam(req, res, next) {
     if (Number.isNaN(parsedDate.getTime())) {
       return res.status(400).json({ error: 'Invalid examDate.' });
     }
+    const todayLocal = getLocalDateKey(new Date(), extractTimezoneOffset(req));
+    const examLocal = String(examDate).slice(0, 10);
+    if (examLocal < todayLocal) {
+      return res.status(400).json({ error: 'Exam date cannot be in the past.' });
+    }
 
     const user = await User.findById(req.user._id);
     if (!user.exams) user.exams = [];
     user.exams.push({ subjectName: String(subjectName).trim(), examDate: parsedDate });
-    if (!user.examDate) user.examDate = parsedDate;
     await user.save();
 
     res.status(201).json({ exams: user.exams });
@@ -443,6 +393,11 @@ async function updateExam(req, res, next) {
       if (Number.isNaN(parsedDate.getTime())) {
         return res.status(400).json({ error: 'Invalid examDate.' });
       }
+      const todayLocal = getLocalDateKey(new Date(), extractTimezoneOffset(req));
+      const examLocal = String(examDate).slice(0, 10);
+      if (examLocal < todayLocal) {
+        return res.status(400).json({ error: 'Exam date cannot be in the past.' });
+      }
       exam.examDate = parsedDate;
     }
     await user.save();
@@ -459,6 +414,9 @@ async function deleteExam(req, res, next) {
     if (!exam) return res.status(404).json({ error: 'Exam not found.' });
 
     exam.deleteOne();
+    if (user.exams.length === 0) {
+      user.examDate = undefined;
+    }
     await user.save();
     res.json({ exams: user.exams });
   } catch (err) {

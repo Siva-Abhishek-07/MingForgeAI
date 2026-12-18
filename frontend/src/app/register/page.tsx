@@ -18,10 +18,6 @@ export default function RegisterPage() {
     email: '',
     password: '',
     confirmPassword: '',
-    subjects: 'Data Structures & Algorithms, Database Management Systems',
-    examDate: new Date(Date.now() + 21 * 86400000).toLocaleDateString('en-CA'),
-    availableStudyHoursPerDay: 3,
-    preferredLanguage: 'English',
   });
 
   const [otpDigits, setOtpDigits] = useState<string[]>(['', '', '', '', '', '']);
@@ -223,52 +219,6 @@ export default function RegisterPage() {
                   onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })}
                   className="w-full px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-sm"
                 />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1">Subjects (comma separated)</label>
-              <input
-                value={form.subjects}
-                onChange={(e) => setForm({ ...form, subjects: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-sm"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-              <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">Target Exam Date</label>
-                <input
-                  type="date"
-                  min={new Date().toLocaleDateString('en-CA')}
-                  value={form.examDate}
-                  onChange={(e) => setForm({ ...form, examDate: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">Study Hours / Day</label>
-                <input
-                  type="number"
-                  min={0.5}
-                  max={16}
-                  step={0.5}
-                  value={form.availableStudyHoursPerDay}
-                  onChange={(e) => setForm({ ...form, availableStudyHoursPerDay: Number(e.target.value) })}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">Preferred Language</label>
-                <select
-                  value={form.preferredLanguage}
-                  onChange={(e) => setForm({ ...form, preferredLanguage: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-sm"
-                >
-                  <option value="English">English</option>
-                  <option value="Telugu">Telugu</option>
-                  <option value="Hindi">Hindi</option>
-                </select>
               </div>
             </div>
 

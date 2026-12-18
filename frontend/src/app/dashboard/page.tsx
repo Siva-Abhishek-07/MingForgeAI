@@ -357,6 +357,11 @@ export default function StudentDashboardPage() {
                 )}
 
                 <div className="space-y-2.5">
+                  {data.upcomingExams.length === 0 && (
+                    <p className="text-xs text-[var(--text-muted)] py-2">
+                      No exams scheduled yet. Click &ldquo;+ Add Another Exam&rdquo; when you&apos;re ready.
+                    </p>
+                  )}
                   {data.upcomingExams.map((ex: any, i: number) => (
                     <div
                       key={ex._id || i}
