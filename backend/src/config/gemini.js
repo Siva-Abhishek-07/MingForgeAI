@@ -25,11 +25,15 @@ async function generateWithTimeout({ contents, config, timeoutMs = 12000 }) {
 
   const primaryModel = getGeminiModel();
   const runCall = (model) => {
+    const mergedConfig = { ...(config || {}) };
+    if (model.includes('2.5') && !mergedConfig.thinkingConfig) {
+      mergedConfig.thinkingConfig = { thinkingBudget: 0 };
+    }
     const timer = new Promise((_, reject) =>
       setTimeout(() => reject(new Error(`Gemini timeout (${model})`)), timeoutMs)
     );
     return Promise.race([
-      client.models.generateContent({ model, contents, config }),
+      client.models.generateContent({ model, contents, config: mergedConfig }),
       timer,
     ]);
   };

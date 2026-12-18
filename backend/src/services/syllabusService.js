@@ -434,7 +434,10 @@ async function generateStudentFriendlyExplanation({
   );
   let onlineSource = bookRecord?.onlineSource?.fetchedFrom ? bookRecord.onlineSource : null;
   if (!onlineSource && !effectiveBook.toLowerCase().includes('standard curriculum')) {
-    onlineSource = await fetchOnlineTextbookContext(effectiveBook, bookRecord?.author || '', syllabus.subjectName);
+    onlineSource = await Promise.race([
+      fetchOnlineTextbookContext(effectiveBook, bookRecord?.author || '', syllabus.subjectName),
+      new Promise((resolve) => setTimeout(() => resolve(null), 2500)),
+    ]);
     if (onlineSource && bookRecord) {
       bookRecord.onlineSource = onlineSource;
       await syllabus.save().catch(() => null);
@@ -463,8 +466,8 @@ Explain the sub-topic "${subtopicTitle}" (under "${topic.title}" in "${syllabus.
 Respond ENTIRELY in ${validLang} (keep standard technical terms, formulas, and diagram labels in English if standard in textbooks).
 
 IMPORTANT RULES:
-1. "diagram": ONLY include a diagram if "${subtopicTitle}" genuinely has a standard textbook diagram, architecture, tree/graph, schema/table, or state/process figure. If this topic does NOT normally have a diagram (e.g. pure definitions or numeric/algebraic worked examples), set "hasDiagram": false and "svgMarkup": "".
-   When "hasDiagram": true, generate a clean, topic-specific textbook SVG in "svgMarkup" (viewBox="0 0 640 280", background "#0f172a", stroke "#38bdf8" or "#fb923c", readable white/light text, representing the ACTUAL concept—such as an AVL tree, ER diagram, normalization table decomposition, 2PL lock timeline, etc., NEVER a generic 3-box template).
+1. "diagram": ONLY set "hasDiagram": true if "${subtopicTitle}" genuinely has a standard textbook diagram (architecture, tree/graph, schema/table, state/process, or timeline). If it does NOT normally have a diagram (e.g. pure definitions or numeric/algebraic worked examples), set "hasDiagram": false with empty "nodes": [] and "edges": [].
+   When "hasDiagram": true, provide 3-6 topic-specific "nodes" and directed "edges" that accurately represent THAT specific concept's textbook diagram.
 2. "handwrittenNotes.bullets": Must be DIFFERENT from "textbookExplanation". Write 8 to 12 short, high-yield exam notebook bullet points (key definitions, formulas, rules, comparisons, mnemonics, and edge cases).
 
 Return ONLY valid JSON:
@@ -482,7 +485,12 @@ Return ONLY valid JSON:
     "title": "Figure title (e.g. Fig: ...)",
     "caption": "1-sentence caption",
     "type": "architecture | tree | table | timeline | flowchart",
-    "svgMarkup": "<svg viewBox='0 0 640 280' xmlns='http://www.w3.org/2000/svg'>...</svg>"
+    "nodes": [
+      { "id": "n1", "label": "Topic-specific node (2-5 words)", "sublabel": "Optional detail" }
+    ],
+    "edges": [
+      { "from": "n1", "to": "n2", "label": "Optional arrow label" }
+    ]
   },
   "handwrittenNotes": {
     "title": "Short notebook heading",
@@ -500,13 +508,14 @@ Return ONLY valid JSON:
       const response = await generateWithTimeout({
         contents: prompt,
         config: { responseMimeType: 'application/json' },
-        timeoutMs: 35000,
+        timeoutMs: 22000,
       });
 
       const parsed = safeParseJson(response.text);
       if (parsed && parsed.headline && (parsed.textbookExplanation || parsed.coreExplanation)) {
-        const hasDiagram = Boolean(parsed.diagram?.hasDiagram);
-        const cleanSvg = hasDiagram ? sanitizeSvgMarkup(parsed.diagram?.svgMarkup || '') : '';
+        const rawNodes = Array.isArray(parsed.diagram?.nodes) ? parsed.diagram.nodes.slice(0, 6) : [];
+        const rawEdges = Array.isArray(parsed.diagram?.edges) ? parsed.diagram.edges.slice(0, 8) : [];
+        const hasDiagram = Boolean(parsed.diagram?.hasDiagram && rawNodes.length >= 2);
         payload = {
           headline: String(parsed.headline),
           textbookExplanation: String(parsed.textbookExplanation || parsed.coreExplanation || ''),
@@ -517,13 +526,25 @@ Return ONLY valid JSON:
           commonMistake: String(parsed.commonMistake || ''),
           examTip: String(parsed.examTip || ''),
           diagram: {
-            hasDiagram: Boolean(hasDiagram && cleanSvg),
-            title: String(parsed.diagram?.title || ''),
-            caption: String(parsed.diagram?.caption || ''),
+            hasDiagram,
+            title: hasDiagram ? String(parsed.diagram?.title || `Figure: ${subtopicTitle}`) : '',
+            caption: hasDiagram ? String(parsed.diagram?.caption || '') : '',
             type: String(parsed.diagram?.type || 'flowchart'),
-            svgMarkup: cleanSvg,
-            nodes: [],
-            edges: [],
+            svgMarkup: '',
+            nodes: hasDiagram
+              ? rawNodes.map((n, i) => ({
+                  id: String(n.id || `n${i + 1}`),
+                  label: String(n.label || `Step ${i + 1}`).slice(0, 42),
+                  sublabel: String(n.sublabel || '').slice(0, 48),
+                }))
+              : [],
+            edges: hasDiagram
+              ? rawEdges.map((e) => ({
+                  from: String(e.from || 'n1'),
+                  to: String(e.to || 'n2'),
+                  label: String(e.label || '').slice(0, 28),
+                }))
+              : [],
           },
           handwrittenNotes: {
             title: String(parsed.handwrittenNotes?.title || `${subtopicTitle} — Quick Notes`),
@@ -531,7 +552,7 @@ Return ONLY valid JSON:
             bullets: Array.isArray(parsed.handwrittenNotes?.bullets)
               ? parsed.handwrittenNotes.bullets.slice(0, 12).map(String)
               : [],
-            diagramSketchNote: hasDiagram && cleanSvg ? String(parsed.handwrittenNotes?.diagramSketchNote || '') : '',
+            diagramSketchNote: hasDiagram ? String(parsed.handwrittenNotes?.diagramSketchNote || '') : '',
           },
           quickCheckQuestion: {
             question: String(parsed.quickCheckQuestion?.question || ''),
