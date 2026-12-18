@@ -1,0 +1,17 @@
+[
+  {
+    "title": "Database System Concepts (Open Sample Template)",
+    "authors": ["Abraham Silberschatz", "Henry F. Korth", "S. Sudarshan"],
+    "edition": "7th Edition",
+    "isbn": "978-0078022159",
+    "publisher": "McGraw-Hill",
+    "publicationYear": 2020,
+    "subject": "Database Management Systems",
+    "branch": "Computer Science & Engineering",
+    "universityRelevance": "B.Tech R23 II Year",
+    "sourceType": "url",
+    "sourceUrl": "https://example.edu/open-textbooks/replace-with-real-pdf-url.pdf",
+    "licenseType": "open_access",
+    "accessLevel": "public_indexed"
+  }
+]

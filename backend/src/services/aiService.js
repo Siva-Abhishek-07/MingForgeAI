@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { getGeminiClient, getGeminiModel, isGeminiConfigured, generateWithTimeout } = require('../config/gemini');
+const { getGeminiClient, getGeminiModel, isGeminiConfigured, isAnyAiConfigured, generateWithTimeout } = require('../config/gemini');
 const Explanation = require('../models/Explanation');
 
 function hashContext(str) {
@@ -533,20 +533,52 @@ Return ONLY a JSON array of child nodes:
   };
 }
 
-async function generateVideoOverview({ subject, topic, level = 'Intermediate', durationMinutes = 2, language = 'English' }) {
-  const sceneCount = durationMinutes >= 5 ? 8 : durationMinutes >= 3 ? 6 : durationMinutes >= 2 ? 5 : 4;
-  const totalSeconds = durationMinutes * 60;
-  const perSceneSec = Math.max(10, Math.round(totalSeconds / sceneCount));
-  const allowedTypes = ['intro', 'flow', 'phases', 'comparison', 'timeline', 'summary'];
+async function generateVideoOverview({ subject, topic, level = 'Beginner', durationMinutes = 2, language = 'English' }) {
+  const sceneCount = durationMinutes >= 5 ? 10 : durationMinutes >= 3 ? 9 : 8;
+  const totalSeconds = Math.max(120, durationMinutes * 60);
+  const perSceneSec = Math.max(12, Math.round(totalSeconds / sceneCount));
+  const allowedTypes = [
+    'table_split',
+    'queue_gantt',
+    'packet_network',
+    'tree_graph',
+    'formula_plot',
+    'process_flow',
+    'intro',
+    'flow',
+    'phases',
+    'comparison',
+    'timeline',
+    'summary',
+  ];
 
-  const client = getGeminiClient();
-  if (client) {
+  if (isAnyAiConfigured()) {
     try {
-      const prompt = `Create a structured educational animated video script in ${language} for:
+      const prompt = `Create a rich, BYJU'S-style visual storytelling educational animated lesson script in ${language} for:
 - Subject: ${subject}
 - Topic: ${topic}
-- Level: ${level}
-- Target Duration: ${durationMinutes} minute(s) (${sceneCount} scenes)
+- Level: ${level} (if Beginner, explain from absolute zero with simple analogies)
+- Target Scenes: ${sceneCount}
+
+CRITICAL RULES:
+1. Do NOT use a generic template. Choose the most appropriate topic-specific "visualType" for EACH scene:
+   - "table_split": for database tables, normalization (1NF/2NF/3NF), SQL Joins (INNER/LEFT/RIGHT), or relational algebra (include "tables": [{ "name": "...", "columns": ["..."], "rows": [["..."]] }])
+   - "queue_gantt": for OS process scheduling (FCFS/SJF/RR), queues, pipelines, or timelines (include "nodes": ["P1 (4ms)", "P2 (2ms)", ...])
+   - "packet_network": for networking, client-server, data transmission, or distributed systems (include "nodes": ["Client", "Router", "Server", ...])
+   - "tree_graph": for B+ Trees, ER Models, hierarchies, graphs, or concept maps (include "nodes": ["Root", "Branch 1", "Branch 2", "Leaf 1", "Leaf 2"])
+   - "formula_plot": for math formulas, complexity curves, or step-by-step calculations (include "formula": "...", "nodes": ["Step 1", "Step 2", "Result"])
+   - "process_flow": for general step-by-step mechanisms, ACID transactions, or workflows (include "nodes": ["Step 1", "Step 2", "Step 3", "Step 4"])
+2. Include these 8+ progressive scenes:
+   Scene 1: Introduction (why it matters + engaging hook)
+   Scene 2: Basic Concept & Real-Life Analogy (simple everyday analogy)
+   Scene 3: Detailed Explanation (core building blocks, one at a time)
+   Scene 4: How It Works (step-by-step animated mechanism)
+   Scene 5: Practical Example (concrete walkthrough with real values/tables)
+   Scene 6: Important Points & Edge Cases (key definitions/rules)
+   Scene 7: Visual Recap (concept summary map)
+   Scene 8: Knowledge Check (include "quizQuestion" with 4 options so the student can pause and answer!)
+   (Add more detailed scenes if ${sceneCount} > 8)
+3. Every scene MUST include "terms": [{ "term": "...", "definition": "..." }] (1-3 key terms explained simply).
 
 Return ONLY valid JSON:
 {
@@ -556,98 +588,195 @@ Return ONLY valid JSON:
   "scenes": [
     {
       "sceneTitle": "...",
-      "narration": "Clear spoken explanation for ${language} narration",
+      "narration": "Warm, clear spoken explanation in ${language} suitable for a beginner",
       "captions": "Concise on-screen caption",
-      "visualType": "intro | flow | phases | comparison | timeline | summary",
+      "visualType": "table_split | queue_gantt | packet_network | tree_graph | formula_plot | process_flow",
       "visualData": {
-        "nodes": ["Step 1", "Step 2", "Step 3"],
+        "nodes": ["Item 1", "Item 2", "Item 3"],
         "highlight": "Key concept to emphasize",
-        "definition": "Important definition or formula"
+        "definition": "Important definition or formula",
+        "analogy": "Optional everyday analogy",
+        "formula": "Optional formula",
+        "tables": [
+          { "name": "Table A", "columns": ["Col1", "Col2"], "rows": [["v1", "v2"]] }
+        ]
       },
+      "terms": [
+        { "term": "Key Term", "definition": "Simple 1-sentence meaning" }
+      ],
+      "quizQuestion": null,
       "animationInstructions": "Brief visual motion cue",
       "duration": ${perSceneSec}
     }
   ],
   "summary": "...",
   "keyTakeaways": ["...", "..."]
-}`;
+}
+For the final Knowledge Check scene, set "quizQuestion" to:
+{ "question": "...", "options": ["A", "B", "C", "D"], "correctAnswer": "A", "explanation": "..." }`;
 
       const response = await generateWithTimeout({
         contents: prompt,
         config: { responseMimeType: 'application/json' },
-        timeoutMs: 22000,
+        timeoutMs: 26000,
       });
 
       const parsed = safeParseJson(response.text);
       if (parsed && Array.isArray(parsed.scenes) && parsed.scenes.length > 0) {
-        const scenes = parsed.scenes.slice(0, 10).map((s, idx) => ({
+        const scenes = parsed.scenes.slice(0, 12).map((s, idx) => ({
           sceneTitle: String(s.sceneTitle || `Scene ${idx + 1}`),
           narration: String(s.narration || s.captions || ''),
           captions: String(s.captions || s.narration || ''),
-          visualType: allowedTypes.includes(s.visualType) ? s.visualType : 'flow',
+          visualType: allowedTypes.includes(s.visualType) ? s.visualType : 'process_flow',
           visualData: {
-            nodes: Array.isArray(s.visualData?.nodes) ? s.visualData.nodes.map(String).slice(0, 5) : [topic],
+            nodes: Array.isArray(s.visualData?.nodes) ? s.visualData.nodes.map(String).slice(0, 6) : [topic],
             highlight: String(s.visualData?.highlight || s.sceneTitle || topic),
             definition: String(s.visualData?.definition || ''),
+            analogy: s.visualData?.analogy ? String(s.visualData.analogy) : '',
+            formula: s.visualData?.formula ? String(s.visualData.formula) : '',
+            tables: Array.isArray(s.visualData?.tables)
+              ? s.visualData.tables.slice(0, 2).map((t) => ({
+                  name: String(t.name || 'Table'),
+                  columns: Array.isArray(t.columns) ? t.columns.map(String).slice(0, 5) : [],
+                  rows: Array.isArray(t.rows) ? t.rows.slice(0, 4).map((r) => (Array.isArray(r) ? r.map(String).slice(0, 5) : [])) : [],
+                }))
+              : [],
           },
+          terms: Array.isArray(s.terms)
+            ? s.terms.slice(0, 4).map((t) => ({
+                term: String(t.term || ''),
+                definition: String(t.definition || ''),
+              })).filter((t) => t.term)
+            : [],
+          quizQuestion:
+            s.quizQuestion && s.quizQuestion.question && Array.isArray(s.quizQuestion.options)
+              ? {
+                  question: String(s.quizQuestion.question),
+                  options: s.quizQuestion.options.map(String).slice(0, 4),
+                  correctAnswer: String(s.quizQuestion.correctAnswer || s.quizQuestion.options[0] || ''),
+                  explanation: String(s.quizQuestion.explanation || ''),
+                }
+              : null,
           animationInstructions: String(s.animationInstructions || 'Step-by-step reveal'),
-          duration: Math.min(60, Math.max(8, Number(s.duration) || perSceneSec)),
+          duration: Math.min(60, Math.max(10, Number(s.duration) || perSceneSec)),
         }));
 
         return {
           title: String(parsed.title || `${topic} — Visual Overview`),
           introduction: String(parsed.introduction || ''),
-          objectives: Array.isArray(parsed.objectives) ? parsed.objectives.map(String).slice(0, 4) : [],
+          objectives: Array.isArray(parsed.objectives) ? parsed.objectives.map(String).slice(0, 5) : [],
           scenes,
           summary: String(parsed.summary || ''),
-          keyTakeaways: Array.isArray(parsed.keyTakeaways) ? parsed.keyTakeaways.map(String).slice(0, 5) : [],
-          source: 'gemini',
+          keyTakeaways: Array.isArray(parsed.keyTakeaways) ? parsed.keyTakeaways.map(String).slice(0, 6) : [],
+          source: response.provider || 'gemini',
         };
       }
     } catch (err) {
-      console.warn('Gemini video overview generation failed:', err.message);
+      console.warn('AI video overview generation failed:', err.message);
     }
   }
 
   return {
     title: `${topic} — Animated Overview`,
     introduction: `A ${level}-level visual walkthrough of ${topic} in ${subject}.`,
-    objectives: [`Understand core mechanics of ${topic}`, `Identify key exam takeaways`],
+    objectives: [`Understand core mechanics of ${topic}`, `Apply ${topic} with a practical example`, `Identify key exam takeaways`],
     scenes: [
       {
-        sceneTitle: `Introduction to ${topic}`,
-        narration: `Welcome! Today we explore ${topic} in ${subject} at the ${level} level.`,
+        sceneTitle: `1. Introduction to ${topic}`,
+        narration: `Welcome! Today we explore ${topic} in ${subject} at the ${level} level and why it matters.`,
         captions: `Introduction to ${topic} (${subject})`,
-        visualType: 'intro',
-        visualData: { nodes: [subject, topic, level], highlight: topic, definition: `Core concept in ${subject}` },
+        visualType: 'process_flow',
+        visualData: { nodes: [subject, topic, 'Why It Matters'], highlight: topic, definition: `Core concept in ${subject}`, analogy: '', formula: '', tables: [] },
+        terms: [{ term: topic, definition: `Foundational concept covered in ${subject}.` }],
+        quizQuestion: null,
         animationInstructions: 'Fade in central concept',
         duration: perSceneSec,
       },
       {
-        sceneTitle: 'Step-by-Step Mechanism',
-        narration: `${topic} operates through structured stages where each step preserves key invariants.`,
+        sceneTitle: '2. Basic Concept & Real-Life Analogy',
+        narration: `Think of ${topic} like organizing items cleanly so you never lose or duplicate information.`,
+        captions: 'Simple everyday analogy',
+        visualType: 'process_flow',
+        visualData: { nodes: ['Everyday Problem', 'Core Idea', 'Clean Solution'], highlight: 'Core Idea', definition: '', analogy: `Organizing ${topic} step by step`, formula: '', tables: [] },
+        terms: [{ term: 'Core Invariant', definition: 'The rule that keeps data or steps consistent.' }],
+        quizQuestion: null,
+        animationInstructions: 'Analogy card reveal',
+        duration: perSceneSec,
+      },
+      {
+        sceneTitle: '3. Detailed Building Blocks',
+        narration: `Let us break ${topic} into its key building blocks one at a time.`,
+        captions: 'Core components of the concept',
+        visualType: 'tree_graph',
+        visualData: { nodes: [topic, 'Component A', 'Component B', 'Result'], highlight: 'Component A', definition: '', analogy: '', formula: '', tables: [] },
+        terms: [],
+        quizQuestion: null,
+        animationInstructions: 'Layer-by-layer build',
+        duration: perSceneSec,
+      },
+      {
+        sceneTitle: '4. How It Works Step by Step',
+        narration: `${topic} operates through structured stages where each step preserves key rules.`,
         captions: 'How the mechanism flows step by step',
-        visualType: 'flow',
-        visualData: { nodes: ['Input / State', 'Core Operation', 'Verified Output'], highlight: 'Core Operation', definition: '' },
+        visualType: 'process_flow',
+        visualData: { nodes: ['Input / State', 'Core Operation', 'Validation', 'Verified Output'], highlight: 'Core Operation', definition: '', analogy: '', formula: '', tables: [] },
+        terms: [],
+        quizQuestion: null,
         animationInstructions: 'Sequential node highlight',
         duration: perSceneSec,
       },
       {
-        sceneTitle: 'Key Phases & Timeline',
-        narration: `Notice how the phases transition in order without violating constraints.`,
-        captions: 'Phase progression and constraints',
-        visualType: 'timeline',
-        visualData: { nodes: ['Phase 1: Setup', 'Phase 2: Execution', 'Phase 3: Completion'], highlight: 'Phase 2: Execution', definition: '' },
-        animationInstructions: 'Timeline progression',
+        sceneTitle: '5. Practical Example',
+        narration: `Let us trace a concrete example of ${topic} from start to finish.`,
+        captions: 'Worked practical walkthrough',
+        visualType: 'process_flow',
+        visualData: { nodes: ['Initial Input', 'Apply Rule', 'Intermediate Check', 'Final Result'], highlight: 'Apply Rule', definition: '', analogy: '', formula: '', tables: [] },
+        terms: [],
+        quizQuestion: null,
+        animationInstructions: 'Step-by-step trace',
         duration: perSceneSec,
       },
       {
-        sceneTitle: 'Summary & Exam Takeaways',
-        narration: `To summarize ${topic}, focus on its core rule, edge cases, and real-world applications.`,
-        captions: `Key exam takeaways for ${topic}`,
+        sceneTitle: '6. Important Points & Edge Cases',
+        narration: `Watch out for common exam traps and boundary conditions in ${topic}.`,
+        captions: 'Key rules and common mistakes',
+        visualType: 'comparison',
+        visualData: { nodes: ['Key Rule', 'Common Mistake', 'Exam Tip'], highlight: 'Key Rule', definition: '', analogy: '', formula: '', tables: [] },
+        terms: [],
+        quizQuestion: null,
+        animationInstructions: 'Highlight warnings',
+        duration: perSceneSec,
+      },
+      {
+        sceneTitle: '7. Visual Recap',
+        narration: `To summarize ${topic}, focus on its core definition, mechanism, and real-world use.`,
+        captions: `Recap of ${topic}`,
         visualType: 'summary',
-        visualData: { nodes: ['Core Definition', 'Key Invariant', 'Exam Edge Cases'], highlight: 'Key Invariant', definition: '' },
+        visualData: { nodes: ['Definition', 'Working', 'Example', 'Exam Points'], highlight: 'Working', definition: '', analogy: '', formula: '', tables: [] },
+        terms: [],
+        quizQuestion: null,
         animationInstructions: 'Summary card reveal',
+        duration: perSceneSec,
+      },
+      {
+        sceneTitle: '8. Knowledge Check',
+        narration: `Pause and test your understanding of ${topic} with this quick check question.`,
+        captions: 'Quick self-check quiz',
+        visualType: 'summary',
+        visualData: { nodes: ['Pause', 'Choose Answer', 'Verify'], highlight: 'Choose Answer', definition: '', analogy: '', formula: '', tables: [] },
+        terms: [],
+        quizQuestion: {
+          question: `What is the primary goal of ${topic} in ${subject}?`,
+          options: [
+            'To solve the problem cleanly using structured rules',
+            'To add unnecessary complexity',
+            'To ignore system constraints',
+            'None of the above',
+          ],
+          correctAnswer: 'To solve the problem cleanly using structured rules',
+          explanation: `${topic} provides a structured, reliable approach in ${subject}.`,
+        },
+        animationInstructions: 'Interactive check',
         duration: perSceneSec,
       },
     ],

@@ -1,6 +1,11 @@
-const { getGeminiClient, generateWithTimeout } = require('../config/gemini');
+const { getGeminiClient, isAnyAiConfigured, generateWithTimeout } = require('../config/gemini');
 const { safeParseJson } = require('./aiService');
 const { retrieveTextbookContextForSubtopic } = require('./syllabusLibraryService');
+const {
+  retrieveOrExtractTextbookDiagram,
+  generateTechnicalDiagram,
+} = require('./technicalDiagramService');
+const { searchApprovedTextbooks } = require('./knowledgeRetrievalService');
 
 const STOP_WORDS = new Set([
   'the', 'and', 'for', 'with', 'from', 'into', 'that', 'this', 'using', 'based',
@@ -516,10 +521,43 @@ async function generateQuestionAnswer({ question, paper, syllabus, textbookTitle
     : { hasUploadedPdf: false, covered: false, citations: [], groundingMode: 'ai-assisted-bibliographic' };
 
   const isTwoMark = question.category === '2_mark' || question.marks === 2;
-  const client = getGeminiClient();
+  const centralizedKnowledge = await searchApprovedTextbooks({
+    subject: paper.subjectName || '',
+    topic: question.mappedTopics?.[0] || '',
+    subtopic: question.mainQuestion || '',
+    preferredBooks: [effectiveBook],
+    limit: 4,
+  }).catch(() => ({ verificationStatus: 'not_verified', passages: [], matchedBook: null, missingSupportNote: '' }));
 
-  if (client) {
+  const pyqVerificationBadge =
+    centralizedKnowledge.passages?.length > 0
+      ? {
+          status: centralizedKnowledge.verificationStatus,
+          label: `Verified by: ${centralizedKnowledge.matchedBook.bookTitle}`,
+          bookTitle: centralizedKnowledge.matchedBook.bookTitle,
+          edition: centralizedKnowledge.matchedBook.edition || '',
+          chapterTitle: centralizedKnowledge.matchedBook.chapterTitle || '',
+          pageNumbers: centralizedKnowledge.matchedBook.pageNumbers || [],
+          supportingPassages: centralizedKnowledge.passages.slice(0, 3),
+        }
+      : {
+          status: 'not_verified',
+          label: 'Not Verified in Approved Textbooks',
+          missingSupportNote: 'This topic is not sufficiently covered in the currently available approved textbooks.',
+          supportingPassages: [],
+        };
+
+  if (isAnyAiConfigured()) {
     try {
+      const textbookDiagramRef = syllabus
+        ? retrieveOrExtractTextbookDiagram({
+            syllabus,
+            bookTitle: effectiveBook,
+            subtopicTitle: question.mainQuestion,
+            topicTitle: question.mappedTopics?.[0] || '',
+          })
+        : null;
+
       const citationContext = retrieval.covered
         ? `\nVerified Uploaded Textbook Excerpts:\n${retrieval.citations
             .map((c) => `[${c.chapterTitle}, p. ${c.pageNumber}]: ${c.excerpt}`)
@@ -536,7 +574,7 @@ ${citationContext}
 
 RULES:
 - Do NOT fabricate page numbers or textbook quotes.
-- ${isTwoMark ? 'Keep it crisp: definition, 2-3 key points, and a 1-line example.' : 'Include introduction, formal definition, detailed explanation with clear points, example, pros/cons if applicable, conclusion, and a clean Mermaid.js flowchart (flowchart TD) if helpful.'}
+- ${isTwoMark ? 'Keep it crisp: definition, 2-3 key points, and a 1-line example.' : 'Include introduction, formal definition, construction/working principle if applicable, detailed explanation with clear points, example, pros/cons if applicable, conclusion, and a clean Mermaid.js flowchart (flowchart TD) if helpful.'}
 
 Return ONLY valid JSON:
 {
@@ -550,11 +588,21 @@ Return ONLY valid JSON:
   "mermaidCode": ""
 }`;
 
-      const response = await generateWithTimeout({
-        contents: prompt,
-        config: { responseMimeType: 'application/json' },
-        timeoutMs: 22000,
-      });
+      const [response, technicalDiagram] = await Promise.all([
+        generateWithTimeout({
+          contents: prompt,
+          config: { responseMimeType: 'application/json' },
+          timeoutMs: 28000,
+        }),
+        generateTechnicalDiagram({
+          subject: paper.subjectName,
+          topic: question.mappedTopics?.[0] || paper.subjectName,
+          subtopic: '',
+          questionText: question.mainQuestion,
+          textbookTitle: effectiveBook,
+          textbookRef: textbookDiagramRef,
+        }).catch(() => ({ requiresDiagram: false })),
+      ]);
 
       const parsed = safeParseJson(response.text);
       if (parsed && (parsed.definition || parsed.detailedExplanation)) {
@@ -570,6 +618,8 @@ Return ONLY valid JSON:
           advantagesDisadvantages: String(parsed.advantagesDisadvantages || ''),
           conclusion: String(parsed.conclusion || ''),
           mermaidCode: String(parsed.mermaidCode || ''),
+          technicalDiagram: technicalDiagram?.requiresDiagram ? technicalDiagram : null,
+          verificationBadge: pyqVerificationBadge,
           sourceNote: retrieval.covered
             ? `Grounded in uploaded "${effectiveBook}" (${retrieval.citations.map((c) => `p. ${c.pageNumber}`).join(', ')}).`
             : `AI-generated exam answer aligned with "${effectiveBook}" (no textbook PDF uploaded; no page citations fabricated).`,

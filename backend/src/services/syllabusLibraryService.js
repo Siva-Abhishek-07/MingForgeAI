@@ -228,6 +228,8 @@ function retrieveTextbookContextForSubtopic({ syllabus, bookTitle, subtopicId, s
 }
 
 module.exports = {
+  tokenize,
+  findChapterForPage,
   detectChaptersFromPages,
   indexUploadedTextbookPdf,
   retrieveTextbookContextForSubtopic,

@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { getGeminiClient, generateWithTimeout } = require('../config/gemini');
+const { getGeminiClient, isAnyAiConfigured, generateWithTimeout } = require('../config/gemini');
 const {
   safeParseJson,
   generateQuizQuestions,
@@ -7,6 +7,12 @@ const {
   generateVideoOverview,
 } = require('./aiService');
 const { retrieveTextbookContextForSubtopic } = require('./syllabusLibraryService');
+const {
+  retrieveOrExtractTextbookDiagram,
+  generateTechnicalDiagram,
+} = require('./technicalDiagramService');
+const { searchApprovedTextbooks } = require('./knowledgeRetrievalService');
+const { extractAndCacheDiagramsForPassages } = require('./textbookDiagramExtractorService');
 
 function paginateItems(items = [], page = 1, limit = 10) {
   const safeLimit = Math.max(1, Math.min(50, Number.parseInt(limit, 10) || 10));
@@ -374,13 +380,13 @@ function heuristicExtractSyllabus(text, fallbackSubjectName, pages = []) {
 
 async function parseSyllabusWithAI(text, fallbackSubjectName = '', pages = []) {
   const heuristic = heuristicExtractSyllabus(text, fallbackSubjectName, pages);
-  const client = getGeminiClient();
-  const snippet = String(text || '').slice(0, 18000);
+  const snippet = String(text || '').slice(0, 24000);
 
-  if (client && snippet.length >= 20) {
+  if (isAnyAiConfigured() && snippet.length >= 20) {
     try {
       const prompt = `You are an academic syllabus parser for MindForge AI.
 Analyze the following university Syllabus PDF text and preserve the EXACT syllabus wording without inventing missing topics, chapters, or textbook details.
+IMPORTANT: Extract EVERY single topic and EVERY comma/semicolon-separated subtopic under each unit—do NOT summarize, merge, or skip any subtopics.
 
 Extract:
 1. "metadata": { "university": "", "regulation": "", "branch": "", "yearSemester": "", "subjectName": "", "subjectCode": "", "credits": "", "courseObjectives": [], "courseOutcomes": [] }
@@ -406,7 +412,7 @@ Return ONLY valid JSON.`;
       const response = await generateWithTimeout({
         contents: prompt,
         config: { responseMimeType: 'application/json' },
-        timeoutMs: 22000,
+        timeoutMs: 32000,
       });
 
       const parsed = safeParseJson(response.text);
@@ -523,10 +529,10 @@ Return ONLY valid JSON.`;
 
 async function inferSubtopicsForTopic({ syllabus, topic, textbookTitle }) {
   const effectiveBook = String(textbookTitle || 'Standard Curriculum / General Syllabus Mode').trim();
-  const cacheKey = makeCacheKey(syllabus._id, topic.id, effectiveBook);
+  const cacheKey = makeCacheKey(syllabus._id, topic.id, effectiveBook, 'v2-rich');
 
   const cached = (syllabus.inferredSubtopicsCache || []).find((c) => c.cacheKey === cacheKey);
-  if (cached && Array.isArray(cached.subtopics) && cached.subtopics.length > 0) {
+  if (cached && Array.isArray(cached.subtopics) && cached.subtopics.length >= 8 && cached.source !== 'fallback') {
     return {
       subtopics: cached.subtopics,
       cached: true,
@@ -535,17 +541,17 @@ async function inferSubtopicsForTopic({ syllabus, topic, textbookTitle }) {
     };
   }
 
-  const client = getGeminiClient();
   let subtopics = null;
   let source = 'fallback';
 
-  if (client) {
+  if (isAnyAiConfigured()) {
     try {
       const prompt = `You are a curriculum designer helping a student study "${syllabus.subjectName}".
 Selected Syllabus Topic: "${topic.unitLabel ? `${topic.unitLabel}: ` : ''}${topic.title}"
 Reference Textbook Style: "${effectiveBook}"
 
-Even though the short syllabus PDF may not list granular sub-topics, infer 5 to 8 logical, exam-oriented sub-topics that belong under this topic according to standard curriculum coverage and "${effectiveBook}".
+Even though the short syllabus PDF may not list granular sub-topics, break this topic down into **10 to 15** logical, granular, exam-oriented sub-topics that belong under this topic according to standard curriculum coverage and "${effectiveBook}".
+Cover fundamentals, core concepts, step-by-step mechanisms, worked problem types, comparisons, edge cases, and real-world applications.
 
 Return ONLY valid JSON:
 {
@@ -557,14 +563,14 @@ Return ONLY valid JSON:
       const response = await generateWithTimeout({
         contents: prompt,
         config: { responseMimeType: 'application/json' },
-        timeoutMs: 14000,
+        timeoutMs: 25000,
       });
 
       const parsed = safeParseJson(response.text);
       if (parsed && Array.isArray(parsed.subtopics) && parsed.subtopics.length > 0) {
         subtopics = parsed.subtopics
           .filter((s) => s && s.title && String(s.title).trim().length > 1)
-          .slice(0, 8)
+          .slice(0, 15)
           .map((s, idx) => ({
             id: slugId(s.title, idx),
             title: String(s.title).trim().slice(0, 120),
@@ -756,12 +762,22 @@ async function generateStudentFriendlyExplanation({
   subtopicTitle,
   textbookTitle,
   language = 'English',
+  level = 'Beginner',
 }) {
   const validLang = ['English', 'Telugu', 'Hindi'].includes(language) ? language : 'English';
+  const validLevel = ['Beginner', 'Intermediate', 'Advanced'].includes(level) ? level : 'Beginner';
   const effectiveBook = String(textbookTitle || 'Standard Curriculum / General Syllabus Mode').trim();
-  const cacheKey = makeCacheKey(syllabus._id, topic.id, subtopicTitle, effectiveBook, validLang, 'v4-textbook-only');
+  const cacheKey = makeCacheKey(
+    syllabus._id,
+    topic.id,
+    subtopicTitle,
+    effectiveBook,
+    validLang,
+    validLevel,
+    'v16-gunshot-3line'
+  );
 
-  // Gather or reuse online textbook metadata (Google Books, Open Library, GitHub) without requiring PDF upload
+  // Gather or reuse online textbook metadata without requiring PDF upload
   const bookRecord = (syllabus.textbooks || []).find(
     (b) => b.title?.toLowerCase() === effectiveBook.toLowerCase()
   );
@@ -784,8 +800,111 @@ async function generateStudentFriendlyExplanation({
     subtopicTitle,
   });
 
+  const centralizedKnowledge = await searchApprovedTextbooks({
+    subject: syllabus.subjectName || '',
+    topic: topic.title || '',
+    subtopic: subtopicTitle,
+    preferredBooks: [effectiveBook, ...(syllabus.textbooks || []).map((b) => b.title)].filter(Boolean),
+    limit: 12,
+  }).catch(() => ({
+    verificationStatus: 'not_verified',
+    passages: [],
+    matchedBook: null,
+    missingSupportNote: 'This topic is not sufficiently covered in the currently available approved textbooks.',
+  }));
+
+  const extractedDocs =
+    centralizedKnowledge.passages && centralizedKnowledge.passages.length > 0
+      ? await extractAndCacheDiagramsForPassages({
+          passages: centralizedKnowledge.passages,
+          topicTitle: subtopicTitle,
+        }).catch(() => [])
+      : [];
+
+  const originalDiagrams = extractedDocs.map((d) => ({
+    diagramId: String(d._id),
+    imagePath: `/textbook-library/diagrams/${d._id}/image`,
+    bookTitle: d.bookTitle,
+    edition: d.edition || '',
+    chapterTitle: d.chapterTitle || '',
+    pageNumber: d.pageNumber,
+    figureLabel: d.figureLabel || `Page ${d.pageNumber}`,
+    caption: d.caption || '',
+    width: d.width || 0,
+    height: d.height || 0,
+    componentExplanation: d.componentExplanation || null,
+  }));
+
+  const sourceMap = new Map();
+  for (const p of centralizedKnowledge.passages || []) {
+    const key = `${p.bookTitle}::${p.chapterTitle}`;
+    if (!sourceMap.has(key)) {
+      sourceMap.set(key, {
+        bookTitle: p.bookTitle,
+        edition: p.edition || '',
+        chapterTitle: p.chapterTitle || '',
+        pageNumbers: [],
+      });
+    }
+    const entry = sourceMap.get(key);
+    if (p.pageNumber && !entry.pageNumbers.includes(p.pageNumber)) {
+      entry.pageNumbers.push(p.pageNumber);
+    }
+  }
+  const multipleTextbookSources = Array.from(sourceMap.values());
+
+  const hasCentralizedPassages = centralizedKnowledge.passages && centralizedKnowledge.passages.length > 0;
+  const verificationBadge = hasCentralizedPassages
+    ? {
+        status: centralizedKnowledge.verificationStatus,
+        label: `Verified by: ${centralizedKnowledge.matchedBook.bookTitle}`,
+        bookTitle: centralizedKnowledge.matchedBook.bookTitle,
+        edition: centralizedKnowledge.matchedBook.edition || '',
+        chapterTitle: centralizedKnowledge.matchedBook.chapterTitle || '',
+        pageNumbers: centralizedKnowledge.matchedBook.pageNumbers || [],
+        supportingPassages: centralizedKnowledge.passages.slice(0, 4).map((p) => ({
+          bookTitle: p.bookTitle,
+          edition: p.edition,
+          chapterTitle: p.chapterTitle,
+          pageNumber: p.pageNumber,
+          excerpt: p.excerpt,
+          score: p.score,
+        })),
+        missingSupportNote: centralizedKnowledge.missingSupportNote || '',
+      }
+    : retrieval.covered
+    ? {
+        status: 'partially_verified',
+        label: `Verified by: ${effectiveBook}`,
+        bookTitle: effectiveBook,
+        edition: bookRecord?.edition || '',
+        chapterTitle: retrieval.citations[0]?.chapterTitle || '',
+        pageNumbers: retrieval.citations.map((c) => c.pageNumber).filter(Boolean),
+        supportingPassages: retrieval.citations.map((c) => ({
+          bookTitle: effectiveBook,
+          edition: bookRecord?.edition || '',
+          chapterTitle: c.chapterTitle,
+          pageNumber: c.pageNumber,
+          excerpt: c.excerpt,
+          score: 0.7,
+        })),
+        missingSupportNote: 'Grounded in your uploaded textbook PDF.',
+      }
+    : {
+        status: 'not_verified',
+        label: 'Not Verified in Approved Textbooks',
+        bookTitle: '',
+        edition: '',
+        chapterTitle: '',
+        pageNumbers: [],
+        supportingPassages: [],
+        missingSupportNote:
+          centralizedKnowledge.missingSupportNote ||
+          'This topic is not sufficiently covered in the currently available approved textbooks.',
+      };
+
   const cached = (syllabus.explanationCache || []).find((c) => c.cacheKey === cacheKey);
-  if (cached && cached.source === 'gemini' && cached.textbookExplanation) {
+  if (cached && cached.source === 'gemini' && cached.simpleExplanation) {
     cached.hitCount = (cached.hitCount || 1) + 1;
     await syllabus.save();
     return {
@@ -795,17 +914,22 @@ async function generateStudentFriendlyExplanation({
       textbookCitations: retrieval.citations,
       groundingMode: retrieval.groundingMode,
       retrievalMessage: retrieval.message,
+      verificationBadge: cached.verificationBadge || verificationBadge,
     };
   }
 
-  const client = getGeminiClient();
   let payload = null;
   let source = 'fallback';
 
-  if (client) {
+  if (isAnyAiConfigured()) {
     try {
-      const onlineContextBlock = onlineSource
+      const onlineContextBlock = onlineSource && !onlineSource.notFound
         ? `\nOnline Textbook Reference (${onlineSource.fetchedFrom}):\n${onlineSource.summary}${onlineSource.topics?.length ? `\nBook Topics: ${onlineSource.topics.join(', ')}` : ''}`
+        : '';
+      const approvedKnowledgeBlock = hasCentralizedPassages
+        ? `\nAPPROVED CENTRALIZED TEXTBOOK PASSAGES (STRICT GROUNDING SOURCE — USE THESE FACTS & TERMINOLOGY):\n${centralizedKnowledge.passages
+            .map((p) => `[${p.bookTitle} (${p.edition}), ${p.chapterTitle}, p. ${p.pageNumber}]: ${p.excerpt}`)
+            .join('\n\n')}`
         : '';
       const verifiedPdfBlock = retrieval.covered
         ? `\nVerified Uploaded Textbook Excerpts:\n${retrieval.citations
@@ -813,71 +937,225 @@ async function generateStudentFriendlyExplanation({
             .join('\n')}`
         : '';
 
-      const prompt = `You are MindForge AI's Academic Textbook Tutor.
-Explain the sub-topic "${subtopicTitle}" (under "${topic.title}" in "${syllabus.subjectName}") using ONLY the terminology, formal definitions, notation, examples, and structure of the selected textbook: "${effectiveBook}".${onlineContextBlock}${verifiedPdfBlock}
-Respond ENTIRELY in ${validLang} (keep standard technical terms, formulas, and diagram labels in English if standard in "${effectiveBook}").
+      const levelGuidance =
+        validLevel === 'Beginner'
+          ? 'BEGINNER LEVEL (CONCISE EXAM BASELINE — SMALLEST DATA VOLUME OF THE 3 LEVELS): Keep all headings populated, but keep explanations crisp, simple, and focused on minimum exam-ready essentials (~130-170 words in simpleExplanation, 4-5 detailedWorking steps, 1-2 simple practicalExamples, 4 terminology terms, 2 advantages/disadvantages, 4 quickRevision bullets, 2 checkYourUnderstanding items).'
+          : validLevel === 'Intermediate'
+          ? 'INTERMEDIATE LEVEL (MEDIUM TEXTBOOK DEPTH — MORE DATA THAN BEGINNER, LESS THAN ADVANCED): Keep all headings populated with standard university textbook depth, formal terminology, and thorough walkthroughs (~260-340 words in simpleExplanation, 6 detailedWorking steps, 2 full practicalExamples, 6 terminology terms, 3-4 advantages/disadvantages, 5-6 quickRevision bullets, 3 checkYourUnderstanding items).'
+          : 'ADVANCED LEVEL (MAXIMUM DEPTH & HIGHEST DATA VOLUME — MORE DATA THAN BOTH BEGINNER AND INTERMEDIATE): Keep all headings populated and provide the most comprehensive, in-depth master coverage including formal invariants, complexity/trade-offs, edge cases, and system design (~420-550+ words in simpleExplanation, 7-9 detailedWorking steps, 3-4 detailed practicalExamples including edge cases, 7-10 terminology terms, 4-5 advantages/disadvantages, 6-8 quickRevision bullets, 4 checkYourUnderstanding items).';
 
-STRICT TEXTBOOK-ONLY RULES:
-1. SOURCE RESTRICTION: Base every definition, formula, example, and diagram strictly on "${effectiveBook}". Do NOT introduce unrelated external frameworks, alternate notation from other textbooks, or outside blog concepts.
-2. "diagram": ONLY set "hasDiagram": true if "${subtopicTitle}" has a standard diagram in "${effectiveBook}" (architecture, tree/graph, schema/table, state/process, or timeline). If it does NOT have a diagram in "${effectiveBook}", set "hasDiagram": false with empty "nodes": [] and "edges": [].
-   When "hasDiagram": true, provide 3-6 topic-specific "nodes" and directed "edges" that match "${effectiveBook}"'s diagram.
-3. "handwrittenNotes.bullets": Must be DIFFERENT from "textbookExplanation". Write 8 to 12 short, high-yield exam notebook bullet points (definitions, formulas, rules, comparisons, mnemonics, and edge cases) strictly from "${effectiveBook}".
+      const prompt = `You are MindForge AI's Master Textbook Teacher.
+Teach "${subtopicTitle}" (under "${topic.title}" in "${syllabus.subjectName}") using the terminology, notation, and structure of "${effectiveBook}".${approvedKnowledgeBlock}${verifiedPdfBlock}${onlineContextBlock}
+Language: ${validLang}.
+${levelGuidance}
+
+TEACHING RULES:
+1. CONSISTENT HEADINGS ACROSS ALL 3 LEVELS: Always populate ALL applicable headings in the JSON schema (topicIntroduction, prerequisites, simpleExplanation, realLifeAnalogy, detailedWorking, practicalExamples, terminology, advantages, disadvantages, applications, commonMistakes, examPreparation, quickRevision, checkYourUnderstanding).
+2. STRICT DATA VOLUME ORDER: Beginner (concise minimum exam-ready baseline) < Intermediate (medium textbook detail) < Advanced (most detailed & comprehensive). Follow the exact counts and word targets specified in ${validLevel} above.
+3. Explain every technical term BEFORE using it, and wrap critical keywords/rules in **bold** (markdown) so students can scan key terms quickly.
+4. Do NOT fabricate textbook page numbers or direct quotations.
+5. NEVER use raw LaTeX dollar-sign or backslash commands (no $...$ or \\text{} or \\frac{}). Always write clean, readable plain text & Unicode symbols (e.g., 470 Ω, 1 kΩ, 50 mA, I = V / R, P = I²R).
+6. For "checkYourUnderstanding": For each question, give a DIRECT, gun-shot answer (never tell the student to "refer/review/check in the notes above"). Specify "type": "problem" (if numerical/calculation/derivation) with "solutionSteps": ["Given: ...", "Formula: ...", "Calculation: ...", "Result: ..."], OR "type": "conceptual" with "explanation" as a direct, self-contained 3-line conceptual explanation (Line 1: core principle, Line 2: why/how it happens, Line 3: exam takeaway).
+5. For "diagram": ONLY set "hasDiagram": true if a visual diagram genuinely helps teach "${subtopicTitle}". Provide 3-6 labeled nodes and directed edges, plus "diagramExplanation" explaining every component and arrow.
+6. For "examDiagram": In ADDITION to the block diagram, if students are asked to draw a neat labelled diagram in university exams for "${subtopicTitle}" (e.g., ER diagram with entity/attribute/relationship shapes, Three-Schema layered architecture, B+ Tree, process states, network topology), set "hasExamDiagram": true and provide exam-accurate shapes ("rect" | "oval" | "diamond" | "cylinder" | "layer" | "circle"), numbered callout labels, "labelingChecklist" (exact labels needed for full exam marks), and "drawingSteps" (how to draw it neatly on paper).
 
 Return ONLY valid JSON:
 {
-  "headline": "One concise summary sentence",
-  "textbookExplanation": "Formal textbook-style explanation matching ${effectiveBook} (definitions, properties, steps, and notation in 2-3 paragraphs)",
-  "intuition": "Relatable real-world analogy",
-  "coreExplanation": "Simple student-friendly explanation",
-  "keyPoints": ["3 to 5 core takeaways"],
-  "formulaOrExample": "Concrete worked example or formula breakdown",
-  "commonMistake": "One typical exam trap and how to avoid it",
-  "examTip": "How this appears in exams",
+  "headline": "1 crisp summary sentence",
+  "learningObjectives": ["Objective 1", "Objective 2"],
+  "topicIntroduction": {
+    "whatIsIt": "Clear plain-English definition",
+    "whyLearnIt": "Why students need this",
+    "problemSolved": "What concrete problem it solves"
+  },
+  "prerequisites": [{ "term": "Basic term needed first", "explanation": "Simple 1-line explanation" }],
+  "basicConcepts": [{ "name": "Fundamental Concept", "explanation": "Beginner-friendly explanation" }],
+  "subtopicsCovered": [{ "title": "Subtopic Name", "explanation": "Detailed subtopic explanation" }],
+  "formulasAndDerivations": [{ "name": "Formula Name", "formula": "Readable Unicode formula", "explanation": "Logic & symbol meanings" }],
+  "comparisonTables": [{ "title": "Comparison Table", "headers": ["Aspect", "Option A", "Option B"], "rows": [["Speed", "Fast", "Moderate"]] }],
+  "simpleExplanation": "Thorough, beginner-friendly step-by-step explanation (3-5 paragraphs)",
+  "realLifeAnalogy": "Relatable everyday analogy",
+  "detailedWorking": ["Step 1: ...", "Step 2: ...", "Step 3: ..."],
+  "practicalExamples": [
+    {
+      "title": "Example 1 title",
+      "input": "Starting scenario/data",
+      "steps": ["Intermediate step 1", "Intermediate step 2"],
+      "result": "Final answer/outcome"
+    }
+  ],
   "diagram": {
     "hasDiagram": true,
-    "title": "Figure title (e.g. Fig: ...)",
+    "title": "Figure title",
     "caption": "1-sentence caption",
-    "type": "architecture | tree | table | timeline | flowchart",
-    "nodes": [
-      { "id": "n1", "label": "Topic-specific node (2-5 words)", "sublabel": "Optional detail" }
+    "type": "flowchart | architecture | tree | table | comparison",
+    "nodes": [{ "id": "n1", "label": "Component (2-5 words)", "sublabel": "Role" }],
+    "edges": [{ "from": "n1", "to": "n2", "label": "Relationship" }]
+  },
+  "diagramExplanation": "Detailed explanation of every box and arrow in the diagram",
+  "examDiagram": {
+    "hasExamDiagram": true,
+    "title": "Neat Labelled Exam Diagram: ...",
+    "diagramKind": "er_diagram | layered_architecture | tree_structure | table_schema | labelled_diagram",
+    "elements": [
+      { "id": "e1", "shape": "rect | oval | diamond | cylinder | layer | circle", "label": "Exact exam label", "sublabel": "Optional key/detail", "callout": "1" }
     ],
-    "edges": [
-      { "from": "n1", "to": "n2", "label": "Optional arrow label" }
-    ]
+    "connections": [
+      { "from": "e1", "to": "e2", "label": "1:N / arrow label", "style": "arrow | solid | dashed" }
+    ],
+    "labelingChecklist": ["Label 1 to write in exam", "Label 2 to write in exam"],
+    "drawingSteps": ["Step 1: Draw ...", "Step 2: Label ..."]
   },
-  "handwrittenNotes": {
-    "title": "Short notebook heading",
-    "marginNote": "Quick side-margin cue",
-    "bullets": ["8 to 12 crisp, high-yield exam bullet points"],
-    "diagramSketchNote": "1-line annotation if hasDiagram is true, else empty string"
+  "terminology": [{ "term": "Technical word", "definition": "Simple definition" }],
+  "advantages": ["Advantage 1", "Advantage 2"],
+  "disadvantages": ["Limitation 1", "Limitation 2"],
+  "applications": ["Real-world system 1", "Real-world system 2"],
+  "commonMistakes": [{ "mistake": "Common beginner error", "correction": "Correct understanding" }],
+  "examPreparation": {
+    "definitions": ["2-mark definition"],
+    "shortQuestions": ["Likely 2-mark question"],
+    "longQuestions": ["Likely 10-mark essay question"],
+    "rememberPoints": ["Key exam point"]
   },
-  "quickCheckQuestion": {
-    "question": "1 short self-check question",
-    "answer": "Correct answer",
-    "reason": "1-2 sentence explanation"
-  }
+  "quickRevision": ["Bullet 1", "Bullet 2", "Bullet 3"],
+  "checkYourUnderstanding": [
+    {
+      "type": "problem | conceptual",
+      "question": "Clear question using plain text & Unicode units (no raw LaTeX)",
+      "answer": "Final crisp answer",
+      "solutionSteps": ["If problem: Step 1 (Formula)...", "Step 2 (Substitute values)...", "Step 3 (Final result)"],
+      "explanation": "If conceptual: MUST be a gun-shot 3-line explanation separated by \\n (Line 1: Direct core principle. \\nLine 2: Exact mechanism/why. \\nLine 3: Exam takeaway). Zero fluff."
+    }
+  ],
+  "textbookExplanation": "Formal textbook-aligned summary",
+  "intuition": "Same as realLifeAnalogy",
+  "coreExplanation": "Same as simpleExplanation",
+  "keyPoints": ["Key point 1", "Key point 2", "Key point 3"],
+  "formulaOrExample": "Worked example/formula summary",
+  "commonMistake": "Top common mistake",
+  "examTip": "Top exam tip",
+  "quickCheckQuestion": { "question": "1 check question", "answer": "Answer", "reason": "Why" }
 }`;
 
-      const response = await generateWithTimeout({
-        contents: prompt,
-        config: { responseMimeType: 'application/json' },
-        timeoutMs: 22000,
+      const textbookDiagramRef = retrieveOrExtractTextbookDiagram({
+        syllabus,
+        bookTitle: effectiveBook,
+        subtopicTitle,
+        topicTitle: topic.title,
       });
 
+      const [response, technicalDiagram] = await Promise.all([
+        generateWithTimeout({
+          contents: prompt,
+          config: { responseMimeType: 'application/json' },
+          timeoutMs: 45000,
+        }),
+        generateTechnicalDiagram({
+          subject: syllabus.subjectName,
+          topic: topic.title,
+          subtopic: subtopicTitle,
+          textbookTitle: effectiveBook,
+          textbookRef: textbookDiagramRef,
+        }).catch(() => ({ requiresDiagram: false })),
+      ]);
+
       const parsed = safeParseJson(response.text);
-      if (parsed && parsed.headline && (parsed.textbookExplanation || parsed.coreExplanation)) {
+      if (parsed && (parsed.simpleExplanation || parsed.textbookExplanation || parsed.coreExplanation)) {
         const rawNodes = Array.isArray(parsed.diagram?.nodes) ? parsed.diagram.nodes.slice(0, 6) : [];
         const rawEdges = Array.isArray(parsed.diagram?.edges) ? parsed.diagram.edges.slice(0, 8) : [];
         const hasDiagram = Boolean(parsed.diagram?.hasDiagram && rawNodes.length >= 2);
+        const simple = String(parsed.simpleExplanation || parsed.coreExplanation || parsed.textbookExplanation || '');
+        const analogy = String(parsed.realLifeAnalogy || parsed.intuition || '');
+
+        const rawExamEls = Array.isArray(parsed.examDiagram?.elements) ? parsed.examDiagram.elements.slice(0, 10) : [];
+        const rawExamConns = Array.isArray(parsed.examDiagram?.connections) ? parsed.examDiagram.connections.slice(0, 14) : [];
+        const hasExamDiagram = Boolean(parsed.examDiagram?.hasExamDiagram && rawExamEls.length >= 2);
+        const allowedShapes = ['rect', 'oval', 'diamond', 'cylinder', 'layer', 'circle'];
+
+        const levelCaps =
+          validLevel === 'Beginner'
+            ? { objectives: 2, concepts: 2, subtopics: 2, formulas: 1, tables: 1, steps: 4, examples: 1, terms: 4, pros: 2, mistakes: 2, rev: 4, checks: 2 }
+            : validLevel === 'Intermediate'
+            ? { objectives: 4, concepts: 4, subtopics: 4, formulas: 3, tables: 2, steps: 6, examples: 2, terms: 6, pros: 3, mistakes: 3, rev: 6, checks: 4 }
+            : { objectives: 6, concepts: 6, subtopics: 6, formulas: 5, tables: 3, steps: 9, examples: 4, terms: 10, pros: 5, mistakes: 5, rev: 8, checks: 6 };
+
         payload = {
-          headline: String(parsed.headline),
-          textbookExplanation: String(parsed.textbookExplanation || parsed.coreExplanation || ''),
-          intuition: String(parsed.intuition || ''),
-          coreExplanation: String(parsed.coreExplanation || parsed.textbookExplanation || ''),
+          level: validLevel,
+          headline: String(parsed.headline || `${subtopicTitle} (${validLevel})`),
+          learningObjectives: Array.isArray(parsed.learningObjectives) ? parsed.learningObjectives.slice(0, levelCaps.objectives).map(String) : [],
+          basicConcepts: Array.isArray(parsed.basicConcepts) ? parsed.basicConcepts.slice(0, levelCaps.concepts) : [],
+          subtopicsCovered: Array.isArray(parsed.subtopicsCovered) ? parsed.subtopicsCovered.slice(0, levelCaps.subtopics) : [],
+          formulasAndDerivations: Array.isArray(parsed.formulasAndDerivations) ? parsed.formulasAndDerivations.slice(0, levelCaps.formulas) : [],
+          comparisonTables: Array.isArray(parsed.comparisonTables) ? parsed.comparisonTables.slice(0, levelCaps.tables) : [],
+          originalDiagrams,
+          multipleTextbookSources,
+          topicIntroduction: {
+            whatIsIt: String(parsed.topicIntroduction?.whatIsIt || ''),
+            whyLearnIt: String(parsed.topicIntroduction?.whyLearnIt || ''),
+            problemSolved: String(parsed.topicIntroduction?.problemSolved || ''),
+          },
+          prerequisites: Array.isArray(parsed.prerequisites) ? parsed.prerequisites.slice(0, levelCaps.pros + 2) : [],
+          simpleExplanation: simple,
+          realLifeAnalogy: analogy,
+          detailedWorking: Array.isArray(parsed.detailedWorking) ? parsed.detailedWorking.slice(0, levelCaps.steps).map(String) : [],
+          practicalExamples: Array.isArray(parsed.practicalExamples) ? parsed.practicalExamples.slice(0, levelCaps.examples) : [],
+          diagramExplanation: String(parsed.diagramExplanation || ''),
+          technicalDiagram: technicalDiagram || null,
+          examDiagram: {
+            hasExamDiagram,
+            title: hasExamDiagram ? String(parsed.examDiagram?.title || `Neat Labelled Diagram: ${subtopicTitle}`) : '',
+            diagramKind: String(parsed.examDiagram?.diagramKind || 'labelled_diagram'),
+            elements: hasExamDiagram
+              ? rawExamEls.map((el, i) => ({
+                  id: String(el.id || `e${i + 1}`),
+                  shape: allowedShapes.includes(el.shape) ? el.shape : 'rect',
+                  label: String(el.label || `Part ${i + 1}`).slice(0, 42),
+                  sublabel: String(el.sublabel || '').slice(0, 42),
+                  callout: String(el.callout || i + 1),
+                }))
+              : [],
+            connections: hasExamDiagram
+              ? rawExamConns.map((c) => ({
+                  from: String(c.from || 'e1'),
+                  to: String(c.to || 'e2'),
+                  label: String(c.label || '').slice(0, 28),
+                  style: ['arrow', 'solid', 'dashed'].includes(c.style) ? c.style : 'arrow',
+                }))
+              : [],
+            labelingChecklist: Array.isArray(parsed.examDiagram?.labelingChecklist)
+              ? parsed.examDiagram.labelingChecklist.slice(0, 8).map(String)
+              : [],
+            drawingSteps: Array.isArray(parsed.examDiagram?.drawingSteps)
+              ? parsed.examDiagram.drawingSteps.slice(0, 6).map(String)
+              : [],
+          },
+          terminology: Array.isArray(parsed.terminology) ? parsed.terminology.slice(0, levelCaps.terms) : [],
+          advantages: Array.isArray(parsed.advantages) ? parsed.advantages.slice(0, levelCaps.pros).map(String) : [],
+          disadvantages: Array.isArray(parsed.disadvantages) ? parsed.disadvantages.slice(0, levelCaps.pros).map(String) : [],
+          applications: Array.isArray(parsed.applications) ? parsed.applications.slice(0, levelCaps.pros + 1).map(String) : [],
+          commonMistakes: Array.isArray(parsed.commonMistakes) ? parsed.commonMistakes.slice(0, levelCaps.mistakes) : [],
+          examPreparation: {
+            definitions: Array.isArray(parsed.examPreparation?.definitions) ? parsed.examPreparation.definitions.slice(0, levelCaps.pros).map(String) : [],
+            shortQuestions: Array.isArray(parsed.examPreparation?.shortQuestions) ? parsed.examPreparation.shortQuestions.slice(0, levelCaps.pros + 1).map(String) : [],
+            longQuestions: Array.isArray(parsed.examPreparation?.longQuestions) ? parsed.examPreparation.longQuestions.slice(0, levelCaps.pros).map(String) : [],
+            rememberPoints: Array.isArray(parsed.examPreparation?.rememberPoints) ? parsed.examPreparation.rememberPoints.slice(0, levelCaps.rev).map(String) : [],
+          },
+          quickRevision: Array.isArray(parsed.quickRevision) ? parsed.quickRevision.slice(0, levelCaps.rev).map(String) : [],
+          checkYourUnderstanding: Array.isArray(parsed.checkYourUnderstanding) ? parsed.checkYourUnderstanding.slice(0, levelCaps.checks) : [],
+          sourceAttribution: {
+            syllabusDerived: `${syllabus.subjectName} — ${topic.title} (${subtopicTitle})`,
+            textbookDerived: retrieval.covered
+              ? `Verified PDF excerpts from ${effectiveBook} (${retrieval.citations.map((c) => `p.${c.pageNumber}`).join(', ')})`
+              : `Aligned with ${effectiveBook} (bibliographic reference only)`,
+            aiSupplementary: `AI-generated ${validLevel} explanation & examples (${response.provider || 'ai'})`,
+          },
+          textbookExplanation: String(parsed.textbookExplanation || simple),
+          intuition: analogy,
+          coreExplanation: simple,
           keyPoints: Array.isArray(parsed.keyPoints) ? parsed.keyPoints.slice(0, 6).map(String) : [],
           formulaOrExample: String(parsed.formulaOrExample || ''),
-          commonMistake: String(parsed.commonMistake || ''),
-          examTip: String(parsed.examTip || ''),
+          commonMistake: String(parsed.commonMistake || parsed.commonMistakes?.[0]?.mistake || ''),
+          examTip: String(parsed.examTip || parsed.examPreparation?.rememberPoints?.[0] || ''),
           diagram: {
             hasDiagram,
             title: hasDiagram ? String(parsed.diagram?.title || `Figure: ${subtopicTitle}`) : '',
@@ -900,32 +1178,89 @@ Return ONLY valid JSON:
               : [],
           },
           handwrittenNotes: {
-            title: String(parsed.handwrittenNotes?.title || `${subtopicTitle} — Quick Notes`),
-            marginNote: String(parsed.handwrittenNotes?.marginNote || 'Revise key rules before exam!'),
-            bullets: Array.isArray(parsed.handwrittenNotes?.bullets)
-              ? parsed.handwrittenNotes.bullets.slice(0, 12).map(String)
-              : [],
-            diagramSketchNote: hasDiagram ? String(parsed.handwrittenNotes?.diagramSketchNote || '') : '',
+            title: `${subtopicTitle} — Quick Notes`,
+            marginNote: 'Revise key rules!',
+            bullets: Array.isArray(parsed.quickRevision) ? parsed.quickRevision.slice(0, 10).map(String) : [],
+            diagramSketchNote: '',
           },
           quickCheckQuestion: {
-            question: String(parsed.quickCheckQuestion?.question || ''),
-            answer: String(parsed.quickCheckQuestion?.answer || ''),
-            reason: String(parsed.quickCheckQuestion?.reason || ''),
+            question: String(parsed.quickCheckQuestion?.question || parsed.checkYourUnderstanding?.[0]?.question || ''),
+            answer: String(parsed.quickCheckQuestion?.answer || parsed.checkYourUnderstanding?.[0]?.answer || ''),
+            reason: String(parsed.quickCheckQuestion?.reason || parsed.checkYourUnderstanding?.[0]?.explanation || ''),
           },
         };
         source = 'gemini';
       }
     } catch (err) {
-      console.warn('Gemini syllabus explanation failed, using fallback:', err.message);
+      console.warn('AI deep explanation failed, using fallback:', err.message);
     }
   }
 
   if (!payload) {
     payload = {
-      headline: `${subtopicTitle} is a key concept within ${topic.title}.`,
-      textbookExplanation: `In ${effectiveBook}, ${subtopicTitle} is covered under ${topic.title}. Live AI generation timed out or is temporarily rate-limited—click a language tab or refresh to retry for the full textbook explanation.`,
+      level: validLevel,
+      originalDiagrams,
+      multipleTextbookSources,
+      headline: `${subtopicTitle} is a core exam concept within ${topic.title} (${syllabus.subjectName}).`,
+      topicIntroduction: {
+        whatIsIt: `**${subtopicTitle}** is a fundamental topic under **${topic.title}** in **${syllabus.subjectName}**.`,
+        whyLearnIt: `Understanding **${subtopicTitle}** is essential for solving both conceptual 2-mark questions and structured 10-mark university exam problems.`,
+        problemSolved: `It provides a systematic method to model, analyze, or optimize operations within **${topic.title}**.`,
+      },
+      prerequisites: [
+        { term: topic.title, explanation: `Core foundation required before studying **${subtopicTitle}**.` },
+        { term: syllabus.subjectName, explanation: `Basic terminology and notation from **${effectiveBook}**.` },
+      ],
+      simpleExplanation: `In **${effectiveBook}**, **${subtopicTitle}** is covered under **${topic.title}** (${validLevel} level). Start by identifying the core inputs, the governing rule or invariant, and the expected output.\n\nClick **Regenerate** to fetch the full AI-expanded multi-paragraph walkthrough when the AI service is available.`,
+      realLifeAnalogy: `Connect **${subtopicTitle}** back to an everyday structured workflow where clear rules prevent errors and save effort.`,
+      detailedWorking: [
+        `Identify the input parameters and prerequisites for **${subtopicTitle}**.`,
+        `Apply the primary rule or transformation defined in **${topic.title}**.`,
+        `Verify intermediate states against constraints and boundary conditions.`,
+        `Produce and validate the final result for correctness.`,
+      ],
+      practicalExamples: [
+        {
+          title: `Standard Exam Walkthrough: ${subtopicTitle}`,
+          input: `Sample problem scenario from ${topic.title}`,
+          steps: [`Set up the initial state`, `Apply ${subtopicTitle} step by step`, `Verify the final state`],
+          result: `Clean, exam-ready solution`,
+        },
+      ],
+      terminology: [
+        { term: subtopicTitle, definition: `Key concept under ${topic.title} in ${syllabus.subjectName}.` },
+        { term: topic.title, definition: `Parent unit/topic governing ${subtopicTitle}.` },
+      ],
+      advantages: [`Improves correctness and clarity in **${topic.title}**`, `Frequently tested in university exams`],
+      disadvantages: [`Requires careful attention to prerequisites and boundary cases`],
+      applications: [`Core systems and problem-solving in **${syllabus.subjectName}**`],
+      commonMistakes: [
+        {
+          mistake: `Skipping boundary conditions or mixing up **${subtopicTitle}** with adjacent concepts.`,
+          correction: `Always state the formal definition and verify constraints first.`,
+        },
+      ],
+      examPreparation: {
+        definitions: [`Define **${subtopicTitle}** with its primary purpose in **${topic.title}**.`],
+        shortQuestions: [`What is **${subtopicTitle}**? (2 Marks)`, `List two key advantages of **${subtopicTitle}**. (2 Marks)`],
+        longQuestions: [`Explain **${subtopicTitle}** in detail with a neat diagram and worked example. (10 Marks)`],
+        rememberPoints: [`State formal definition clearly`, `Include at least one worked example and labelled diagram`],
+      },
+      quickRevision: [
+        `**${subtopicTitle}** belongs to **${topic.title}**`,
+        `Review prerequisites before applying rules`,
+        `Practice at least one worked example and neat labelled diagram for exams`,
+      ],
+      checkYourUnderstanding: [
+        {
+          question: `What is the primary purpose of ${subtopicTitle} in ${topic.title}?`,
+          answer: `${subtopicTitle} provides a structured mechanism to handle problems in ${topic.title} reliably.`,
+          explanation: `Focus on its definition, working steps, and constraints.`,
+        },
+      ],
+      textbookExplanation: `In ${effectiveBook}, ${subtopicTitle} is covered under ${topic.title}. Live AI generation timed out or is temporarily rate-limited—click Regenerate to retry for the full textbook explanation.`,
       intuition: `Connect ${subtopicTitle} back to the core problem ${topic.title} solves in ${syllabus.subjectName}.`,
-      coreExplanation: `AI explanation is temporarily unavailable right now. Please retry in a few seconds for the complete ${validLang} breakdown.`,
+      coreExplanation: `AI explanation is temporarily unavailable right now. Please click Regenerate in a few seconds for the complete ${validLang} breakdown.`,
       keyPoints: [
         `Definition & role of ${subtopicTitle}`,
         `Key rules and conditions in ${topic.title}`,
@@ -971,6 +1306,7 @@ Return ONLY valid JSON:
     textbookTitle: effectiveBook,
     language: validLang,
     ...payload,
+    verificationBadge,
     source,
     hitCount: 1,
   };
@@ -989,6 +1325,7 @@ Return ONLY valid JSON:
     textbookCitations: retrieval.citations,
     groundingMode: retrieval.groundingMode,
     retrievalMessage: retrieval.message,
+    verificationBadge,
   };
 }
 
@@ -1313,7 +1650,7 @@ REQUIRED JSON SCHEMA:
       const response = await generateWithTimeout({
         contents: prompt,
         config: { responseMimeType: 'application/json' },
-        timeoutMs: 22000,
+        timeoutMs: 32000,
       });
 
       const parsed = safeParseJson(response.text);
@@ -1391,12 +1728,95 @@ REQUIRED JSON SCHEMA:
   return { shortNotes: entry, cached: false };
 }
 
+async function generateCheckUnderstandingQuestions({
+  syllabus,
+  topic,
+  subtopicTitle,
+  textbookTitle,
+  language = 'English',
+  level = 'Beginner',
+  count = 5,
+}) {
+  const safeCount = Math.min(15, Math.max(1, Number.parseInt(count, 10) || 5));
+  const validLang = ['English', 'Telugu', 'Hindi'].includes(language) ? language : 'English';
+  const validLevel = ['Beginner', 'Intermediate', 'Advanced'].includes(level) ? level : 'Beginner';
+  const effectiveBook = String(textbookTitle || 'Standard Curriculum / General Syllabus Mode').trim();
+
+  if (isAnyAiConfigured()) {
+    try {
+      const prompt = `You are a supportive tutor for "${syllabus.subjectName}" (${effectiveBook}).
+Generate EXACTLY ${safeCount} progressive "Check Your Understanding" self-test questions in ${validLang} for:
+- Topic: ${topic.title}
+- Sub-topic: ${subtopicTitle}
+- Difficulty Level: ${validLevel}
+${
+  validLevel === 'Beginner'
+    ? 'BEGINNER QUESTION DEPTH: Ask foundational definition, intuition, and simple 1-step conceptual/numerical questions suitable for first-time learners.'
+    : validLevel === 'Intermediate'
+    ? 'INTERMEDIATE QUESTION DEPTH: Ask standard university exam application, multi-step problem-solving, and comparison questions.'
+    : 'ADVANCED QUESTION DEPTH: Ask deep analytical, edge-case, optimization/trade-off, derivation, and multi-concept synthesis questions.'
+}
+
+Progress from foundational concept checks to practical application / numerical problem-solving questions.
+IMPORTANT FORMATTING & SOLUTION RULES:
+1. NEVER use raw LaTeX dollar-sign or backslash commands (no $...$ or \\text{} or \\frac{}). Always write clean, readable plain text & Unicode symbols (e.g., 470 Ω, 1 kΩ, 50 mA, I = V / R, P = I²R).
+2. Classify each question as "type": "problem" (numerical/calculation/derivation) or "type": "conceptual".
+   - Give a DIRECT, gun-shot answer—NEVER say "check/review the notes or textbook above" as that wastes the student's time.
+   - For "problem": provide "solutionSteps" (3–5 clear step-by-step working lines: Given, Formula, Substitution, Final Result).
+   - For "conceptual": provide "explanation" as a gun-shot 3-line explanation separated by \\n (Line 1: Direct Principle. \\nLine 2: Exact Reason/Mechanism. \\nLine 3: Exam Takeaway). Zero fluff, zero filler.
+
+Return ONLY valid JSON:
+{
+  "questions": [
+    {
+      "type": "problem | conceptual",
+      "question": "Clear conceptual or numerical problem question",
+      "answer": "Concise final answer",
+      "solutionSteps": ["Step 1: ...", "Step 2: ..."],
+      "explanation": "Clear 3-line conceptual explanation"
+    }
+  ]
+}`;
+      const response = await generateWithTimeout({
+        contents: prompt,
+        config: { responseMimeType: 'application/json' },
+        timeoutMs: 25000,
+      });
+      const parsed = safeParseJson(response.text);
+      if (parsed && Array.isArray(parsed.questions) && parsed.questions.length > 0) {
+        return {
+          questions: parsed.questions.slice(0, safeCount).map((q, idx) => ({
+            type: q.type === 'problem' ? 'problem' : 'conceptual',
+            question: String(q.question || `Question ${idx + 1}`),
+            answer: String(q.answer || ''),
+            solutionSteps: Array.isArray(q.solutionSteps) ? q.solutionSteps.map(String) : [],
+            explanation: String(q.explanation || ''),
+          })),
+          source: response.provider || 'gemini',
+        };
+      }
+    } catch (err) {
+      console.warn('AI check-understanding generation failed:', err.message);
+    }
+  }
+
+  return {
+    questions: Array.from({ length: safeCount }, (_, idx) => ({
+      question: `Q${idx + 1}. Explain key aspect #${idx + 1} of ${subtopicTitle} in ${topic.title} with an example.`,
+      answer: `Review the definition, working steps, and practical example of ${subtopicTitle} from ${effectiveBook}.`,
+      explanation: `Focus on how ${subtopicTitle} solves problems in ${syllabus.subjectName}.`,
+    })),
+    source: 'fallback',
+  };
+}
+
 module.exports = {
   makeCacheKey,
   paginateItems,
   parseSyllabusWithAI,
   inferSubtopicsForTopic,
   generateStudentFriendlyExplanation,
+  generateCheckUnderstandingQuestions,
   getOrGenerateSubtopicAction,
   getOrGenerateTextbookPreview,
   getOrGenerateShortNotes,

@@ -12,18 +12,48 @@ import {
   Maximize2,
   Download,
   Captions,
+  ListVideo,
+  CheckCircle2,
 } from 'lucide-react';
+
+export interface VideoSceneTable {
+  name: string;
+  columns: string[];
+  rows: string[][];
+}
 
 export interface VideoScene {
   sceneTitle: string;
   narration: string;
   captions: string;
-  visualType: 'intro' | 'flow' | 'phases' | 'comparison' | 'timeline' | 'summary';
+  visualType:
+    | 'table_split'
+    | 'queue_gantt'
+    | 'packet_network'
+    | 'tree_graph'
+    | 'formula_plot'
+    | 'process_flow'
+    | 'intro'
+    | 'flow'
+    | 'phases'
+    | 'comparison'
+    | 'timeline'
+    | 'summary';
   visualData: {
     nodes?: string[];
     highlight?: string;
     definition?: string;
+    analogy?: string;
+    formula?: string;
+    tables?: VideoSceneTable[];
   };
+  terms?: { term: string; definition: string }[];
+  quizQuestion?: {
+    question: string;
+    options: string[];
+    correctAnswer: string;
+    explanation?: string;
+  } | null;
   animationInstructions?: string;
   duration: number;
 }
@@ -257,20 +287,29 @@ function drawPerson(
 export function VideoOverviewPlayer({
   video,
   stylePreset = 'chalkboard',
+  initialSceneIdx = 0,
+  onSceneChange,
 }: {
   video: VideoOverviewData;
   stylePreset?: VideoStylePreset;
+  initialSceneIdx?: number;
+  onSceneChange?: (sceneIdx: number) => void;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const utterRef = useRef<SpeechSynthesisUtterance | null>(null);
 
-  const [sceneIdx, setSceneIdx] = useState(0);
+  const [sceneIdx, setSceneIdx] = useState(
+    Math.max(0, Math.min((video.scenes?.length || 1) - 1, initialSceneIdx))
+  );
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<number>(1);
   const [elapsedInScene, setElapsedInScene] = useState(0);
   const [narrationOn, setNarrationOn] = useState(true);
+  const [volume, setVolume] = useState(0.9);
   const [showCaptions, setShowCaptions] = useState(true);
+  const [showSceneList, setShowSceneList] = useState(false);
+  const [quizAnswer, setQuizAnswer] = useState<string | null>(null);
   const [voiceStatus, setVoiceStatus] = useState<string>('');
   const [isSpeakingNow, setIsSpeakingNow] = useState(false);
 
@@ -336,7 +375,7 @@ export function VideoOverviewPlayer({
 
       const utter = new SpeechSynthesisUtterance(cleanText);
       utterRef.current = utter; // Prevent Chrome GC from cutting off speech
-      utter.volume = 1;
+      utter.volume = Math.max(0, Math.min(1, volume));
       utter.pitch = 1.04;
       utter.rate = Math.max(0.5, Math.min(2, speed * 0.96));
 
@@ -361,8 +400,10 @@ export function VideoOverviewPlayer({
   }
 
   useEffect(() => {
-    setSceneIdx(0);
+    const startIdx = Math.max(0, Math.min((video.scenes?.length || 1) - 1, initialSceneIdx));
+    setSceneIdx(startIdx);
     setElapsedInScene(0);
+    setQuizAnswer(null);
     setPlaying(false);
     stopSpeech();
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -572,91 +613,294 @@ export function VideoOverviewPlayer({
     ctx.fillText(currentScene.sceneTitle, boardCenterX, 88 + titleSlide, boardW - 32);
     ctx.restore();
 
-    // 4. Concept Nodes on the Board with staggered spring-pop & glowing pulse halo
-    const count = Math.min(3, nodes.length);
-    const cardW = count <= 2 ? 210 : 180;
-    const cardH = 66;
-    const gap = 28;
-    const totalW = count * cardW + (count - 1) * gap;
-    const startX = boardCenterX - totalW / 2;
-    const centerY = 185;
+    // 4. Topic-Specific Visual Renderer
+    const vType = currentScene.visualType;
+    const tables = currentScene.visualData?.tables || [];
 
-    for (let i = 0; i < count; i++) {
-      const x = startX + i * (cardW + gap);
-      const isActive = i === activeNodeIdx;
-      const nodeDelay = i * 0.18;
-      const popRaw = Math.max(0, Math.min(1, (elapsedInScene - nodeDelay) / 0.48));
-      const popScale = elapsedInScene < nodeDelay ? 0.01 : easeOutBack(popRaw);
-      const nodeAlpha = sceneAlpha * Math.min(1, Math.max(0, (elapsedInScene - nodeDelay) / 0.25));
-      const bounce = isActive ? Math.sin(elapsedInScene * 4) * 4 : 0;
-      const activeScale = isActive ? 1 + Math.sin(elapsedInScene * 5) * 0.035 : 1;
-      const combinedScale = popScale * activeScale;
-      const y = centerY - cardH / 2 + bounce;
+    if (vType === 'table_split' && tables.length > 0) {
+      const tblCount = Math.min(2, tables.length);
+      const tblW = tblCount === 1 ? 480 : 285;
+      const tblGap = 24;
+      const startTblX = boardCenterX - (tblCount * tblW + (tblCount - 1) * tblGap) / 2;
 
-      if (i < count - 1) {
-        const arrowProg = Math.max(0, Math.min(1, progress * count - i));
-        const lineStart = x + cardW + 4;
-        const lineEnd = lineStart + (gap - 8) * easeOutCubic(arrowProg);
+      tables.slice(0, 2).forEach((tbl, tIdx) => {
+        const tx = startTblX + tIdx * (tblW + tblGap);
+        const ty = 115;
+        const cols = tbl.columns || [];
+        const rows = (tbl.rows || []).slice(0, 3);
+        const colW = Math.max(40, tblW / Math.max(1, cols.length));
+
+        ctx.save();
+        ctx.globalAlpha = sceneAlpha * Math.min(1, (elapsedInScene - tIdx * 0.25) / 0.35);
+        ctx.fillStyle = theme.accent;
+        ctx.font = `bold 12px ${fontFamily}`;
+        ctx.textAlign = 'left';
+        ctx.fillText(tbl.name || `Table ${tIdx + 1}`, tx, ty - 6);
+
+        // Header
+        ctx.fillStyle = theme.secondary;
+        ctx.fillRect(tx, ty, tblW, 24);
+        ctx.fillStyle = '#0f172a';
+        ctx.font = `bold 11px ${fontFamily}`;
+        cols.forEach((col, cIdx) => {
+          ctx.fillText(col.slice(0, 14), tx + cIdx * colW + 6, ty + 16, colW - 8);
+        });
+
+        // Rows with animated highlight
+        rows.forEach((row, rIdx) => {
+          const ry = ty + 24 + rIdx * 24;
+          const isRowActive = rIdx === activeNodeIdx % Math.max(1, rows.length);
+          ctx.fillStyle = isRowActive ? 'rgba(249,115,22,0.28)' : theme.card;
+          ctx.fillRect(tx, ry, tblW, 24);
+          ctx.strokeStyle = theme.grid;
+          ctx.strokeRect(tx, ry, tblW, 24);
+          ctx.fillStyle = theme.text;
+          ctx.font = `500 11px ${fontFamily}`;
+          row.forEach((cell, cIdx) => {
+            ctx.fillText(String(cell).slice(0, 14), tx + cIdx * colW + 6, ry + 16, colW - 8);
+          });
+        });
+        ctx.restore();
+      });
+    } else if (vType === 'queue_gantt') {
+      const barCount = Math.min(5, nodes.length);
+      const barStartX = boardLeft + 32;
+      const barMaxW = boardW - 64;
+      const barH = 26;
+      nodes.slice(0, 5).forEach((lbl, i) => {
+        const by = 115 + i * 32;
+        const fillRatio = Math.max(0.08, Math.min(1, progress * barCount - i));
         ctx.save();
         ctx.globalAlpha = sceneAlpha;
+        ctx.fillStyle = theme.card;
         ctx.strokeStyle = theme.secondary;
-        ctx.lineWidth = 2.5;
-        if (stylePreset === 'chalkboard') ctx.setLineDash([5, 4]);
         ctx.beginPath();
-        ctx.moveTo(lineStart, centerY);
-        ctx.lineTo(lineEnd, centerY);
+        ctx.roundRect(barStartX, by, barMaxW, barH, 6);
+        ctx.fill();
         ctx.stroke();
-        ctx.setLineDash([]);
-        if (arrowProg > 0.25) {
-          ctx.fillStyle = theme.secondary;
-          ctx.beginPath();
-          ctx.moveTo(lineEnd + 2, centerY);
-          ctx.lineTo(lineEnd - 5, centerY - 4);
-          ctx.lineTo(lineEnd - 5, centerY + 4);
-          ctx.closePath();
-          ctx.fill();
-        }
-        ctx.restore();
-      }
 
-      const radius = stylePreset === 'vibrant' ? 28 : stylePreset === 'editorial' ? 6 : 12;
-      const cxNode = x + cardW / 2;
-      const cyNode = y + cardH / 2;
+        ctx.fillStyle = i === activeNodeIdx ? theme.accent : theme.secondary;
+        ctx.beginPath();
+        ctx.roundRect(barStartX, by, barMaxW * fillRatio, barH, 6);
+        ctx.fill();
+
+        ctx.fillStyle = theme.text;
+        ctx.font = `bold 12px ${fontFamily}`;
+        ctx.textAlign = 'left';
+        ctx.fillText(lbl.slice(0, 36), barStartX + 10, by + 17);
+        ctx.restore();
+      });
+    } else if (vType === 'packet_network') {
+      const count = Math.min(4, nodes.length);
+      const gapX = (boardW - 140) / Math.max(1, count - 1);
+      const baseY = 185;
+      const pts = nodes.slice(0, count).map((lbl, i) => ({
+        x: boardLeft + 70 + i * gapX,
+        y: baseY + (i % 2 === 0 ? -18 : 18),
+        lbl,
+      }));
+
+      // Links
+      ctx.save();
+      ctx.globalAlpha = sceneAlpha;
+      ctx.strokeStyle = theme.secondary;
+      ctx.lineWidth = 2.5;
+      for (let i = 0; i < pts.length - 1; i++) {
+        ctx.beginPath();
+        ctx.moveTo(pts[i].x, pts[i].y);
+        ctx.lineTo(pts[i + 1].x, pts[i + 1].y);
+        ctx.stroke();
+      }
+      // Animated moving packet along the path
+      if (pts.length > 1) {
+        const segFloat = progress * (pts.length - 1);
+        const segIdx = Math.min(pts.length - 2, Math.floor(segFloat));
+        const segT = segFloat - segIdx;
+        const px = pts[segIdx].x + (pts[segIdx + 1].x - pts[segIdx].x) * segT;
+        const py = pts[segIdx].y + (pts[segIdx + 1].y - pts[segIdx].y) * segT;
+        ctx.fillStyle = theme.accent;
+        ctx.beginPath();
+        ctx.arc(px, py, 9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Nodes
+      pts.forEach((p, i) => {
+        const isAct = i === activeNodeIdx % pts.length;
+        ctx.fillStyle = isAct ? theme.accent : theme.card;
+        ctx.strokeStyle = theme.secondary;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(p.x - 54, p.y - 22, 108, 44, 10);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = isAct ? '#ffffff' : theme.text;
+        ctx.font = `bold 12px ${fontFamily}`;
+        ctx.textAlign = 'center';
+        ctx.fillText(p.lbl.slice(0, 15), p.x, p.y + 4);
+      });
+      ctx.restore();
+    } else if (vType === 'tree_graph') {
+      const root = nodes[0] || video.topic;
+      const children = nodes.slice(1, 5);
+      const rootX = boardCenterX;
+      const rootY = 132;
+      const childY = 222;
+      const childGap = Math.min(140, (boardW - 80) / Math.max(1, children.length));
+      const childStartX = boardCenterX - ((children.length - 1) * childGap) / 2;
 
       ctx.save();
-      ctx.globalAlpha = nodeAlpha;
-      ctx.translate(cxNode, cyNode);
-      ctx.scale(combinedScale, combinedScale);
-
-      // Glowing pulse halo around active concept card
-      if (isActive && popRaw > 0.6) {
-        const pulse = (Math.sin(elapsedInScene * 5) + 1) * 0.5;
-        ctx.save();
-        ctx.globalAlpha = nodeAlpha * (0.28 - pulse * 0.14);
-        ctx.strokeStyle = theme.accent;
-        ctx.lineWidth = 4 + pulse * 4;
+      ctx.globalAlpha = sceneAlpha;
+      children.forEach((ch, idx) => {
+        const cx = childStartX + idx * childGap;
+        ctx.strokeStyle = theme.secondary;
+        ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.roundRect(-cardW / 2 - 4, -cardH / 2 - 4, cardW + 8, cardH + 8, radius + 3);
+        ctx.moveTo(rootX, rootY + 20);
+        ctx.lineTo(cx, childY - 20);
         ctx.stroke();
-        ctx.restore();
-      }
 
-      ctx.fillStyle = isActive ? theme.accent : theme.card;
-      ctx.strokeStyle = isActive ? theme.text : theme.secondary;
-      ctx.lineWidth = isActive ? 2.5 : 1.5;
-      if (stylePreset === 'chalkboard') ctx.setLineDash([7, 4]);
+        const isAct = idx + 1 === activeNodeIdx;
+        ctx.fillStyle = isAct ? theme.accent : theme.card;
+        ctx.beginPath();
+        ctx.roundRect(cx - 58, childY - 20, 116, 40, 10);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = isAct ? '#ffffff' : theme.text;
+        ctx.font = `600 11.5px ${fontFamily}`;
+        ctx.textAlign = 'center';
+        ctx.fillText(ch.slice(0, 16), cx, childY + 4);
+      });
+
+      ctx.fillStyle = theme.accent;
       ctx.beginPath();
-      ctx.roundRect(-cardW / 2, -cardH / 2, cardW, cardH, radius);
+      ctx.roundRect(rootX - 80, rootY - 20, 160, 40, 12);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `bold 13px ${fontFamily}`;
+      ctx.textAlign = 'center';
+      ctx.fillText(root.slice(0, 22), rootX, rootY + 5);
+      ctx.restore();
+    } else if (vType === 'formula_plot') {
+      const formulaText = currentScene.visualData?.formula || currentScene.visualData?.highlight || video.topic;
+      ctx.save();
+      ctx.globalAlpha = sceneAlpha;
+      ctx.fillStyle = theme.card;
+      ctx.strokeStyle = theme.accent;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(boardCenterX - 220, 118, 440, 56, 12);
       ctx.fill();
       ctx.stroke();
-      ctx.setLineDash([]);
 
-      ctx.fillStyle = isActive ? '#ffffff' : theme.text;
-      ctx.font = `${isActive ? '700' : '600'} 13px ${fontFamily}`;
+      ctx.fillStyle = theme.accent;
+      ctx.font = `bold 17px monospace`;
       ctx.textAlign = 'center';
-      const label = nodes[i].length > 21 ? `${nodes[i].slice(0, 19)}…` : nodes[i];
-      ctx.fillText(label, 0, 4, cardW - 14);
+      ctx.fillText(formulaText.slice(0, 44), boardCenterX, 152);
+
+      // Step badges below
+      const steps = nodes.slice(0, 3);
+      const sw = 175;
+      const sg = 16;
+      const sx0 = boardCenterX - (steps.length * sw + (steps.length - 1) * sg) / 2;
+      steps.forEach((st, i) => {
+        const sx = sx0 + i * (sw + sg);
+        ctx.fillStyle = i === activeNodeIdx ? theme.accent : theme.card;
+        ctx.strokeStyle = theme.secondary;
+        ctx.beginPath();
+        ctx.roundRect(sx, 196, sw, 44, 8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = i === activeNodeIdx ? '#ffffff' : theme.text;
+        ctx.font = `600 12px ${fontFamily}`;
+        ctx.fillText(st.slice(0, 22), sx + sw / 2, 223);
+      });
       ctx.restore();
+    } else {
+      // Default: Concept Nodes on the Board with staggered spring-pop & glowing pulse halo
+      const count = Math.min(3, nodes.length);
+      const cardW = count <= 2 ? 210 : 180;
+      const cardH = 66;
+      const gap = 28;
+      const totalW = count * cardW + (count - 1) * gap;
+      const startX = boardCenterX - totalW / 2;
+      const centerY = 185;
+
+      for (let i = 0; i < count; i++) {
+        const x = startX + i * (cardW + gap);
+        const isActive = i === activeNodeIdx;
+        const nodeDelay = i * 0.18;
+        const popRaw = Math.max(0, Math.min(1, (elapsedInScene - nodeDelay) / 0.48));
+        const popScale = elapsedInScene < nodeDelay ? 0.01 : easeOutBack(popRaw);
+        const nodeAlpha = sceneAlpha * Math.min(1, Math.max(0, (elapsedInScene - nodeDelay) / 0.25));
+        const bounce = isActive ? Math.sin(elapsedInScene * 4) * 4 : 0;
+        const activeScale = isActive ? 1 + Math.sin(elapsedInScene * 5) * 0.035 : 1;
+        const combinedScale = popScale * activeScale;
+        const y = centerY - cardH / 2 + bounce;
+
+        if (i < count - 1) {
+          const arrowProg = Math.max(0, Math.min(1, progress * count - i));
+          const lineStart = x + cardW + 4;
+          const lineEnd = lineStart + (gap - 8) * easeOutCubic(arrowProg);
+          ctx.save();
+          ctx.globalAlpha = sceneAlpha;
+          ctx.strokeStyle = theme.secondary;
+          ctx.lineWidth = 2.5;
+          if (stylePreset === 'chalkboard') ctx.setLineDash([5, 4]);
+          ctx.beginPath();
+          ctx.moveTo(lineStart, centerY);
+          ctx.lineTo(lineEnd, centerY);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          if (arrowProg > 0.25) {
+            ctx.fillStyle = theme.secondary;
+            ctx.beginPath();
+            ctx.moveTo(lineEnd + 2, centerY);
+            ctx.lineTo(lineEnd - 5, centerY - 4);
+            ctx.lineTo(lineEnd - 5, centerY + 4);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        const radius = stylePreset === 'vibrant' ? 28 : stylePreset === 'editorial' ? 6 : 12;
+        const cxNode = x + cardW / 2;
+        const cyNode = y + cardH / 2;
+
+        ctx.save();
+        ctx.globalAlpha = nodeAlpha;
+        ctx.translate(cxNode, cyNode);
+        ctx.scale(combinedScale, combinedScale);
+
+        if (isActive && popRaw > 0.6) {
+          const pulse = (Math.sin(elapsedInScene * 5) + 1) * 0.5;
+          ctx.save();
+          ctx.globalAlpha = nodeAlpha * (0.28 - pulse * 0.14);
+          ctx.strokeStyle = theme.accent;
+          ctx.lineWidth = 4 + pulse * 4;
+          ctx.beginPath();
+          ctx.roundRect(-cardW / 2 - 4, -cardH / 2 - 4, cardW + 8, cardH + 8, radius + 3);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        ctx.fillStyle = isActive ? theme.accent : theme.card;
+        ctx.strokeStyle = isActive ? theme.text : theme.secondary;
+        ctx.lineWidth = isActive ? 2.5 : 1.5;
+        if (stylePreset === 'chalkboard') ctx.setLineDash([7, 4]);
+        ctx.beginPath();
+        ctx.roundRect(-cardW / 2, -cardH / 2, cardW, cardH, radius);
+        ctx.fill();
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = isActive ? '#ffffff' : theme.text;
+        ctx.font = `${isActive ? '700' : '600'} 13px ${fontFamily}`;
+        ctx.textAlign = 'center';
+        const label = nodes[i].length > 21 ? `${nodes[i].slice(0, 19)}…` : nodes[i];
+        ctx.fillText(label, 0, 4, cardW - 14);
+        ctx.restore();
+      }
     }
 
     if (currentScene.visualData?.definition) {
@@ -696,6 +940,8 @@ export function VideoOverviewPlayer({
     const clamped = Math.max(0, Math.min(scenes.length - 1, nextIdx));
     setSceneIdx(clamped);
     setElapsedInScene(0);
+    setQuizAnswer(null);
+    onSceneChange?.(clamped);
     if (playing) speakScene(scenes[clamped]);
     else stopSpeech();
   }
@@ -822,23 +1068,53 @@ ${scenes
             ))}
           </div>
 
+          <div className="flex items-center gap-1.5 bg-[var(--bg-secondary)] px-2 py-1 rounded-xl border border-[var(--border-subtle)]">
+            <button
+              type="button"
+              onClick={() => {
+                const next = !narrationOn;
+                setNarrationOn(next);
+                if (!next) {
+                  stopSpeech();
+                  setVoiceStatus('Voice muted');
+                } else if (playing) {
+                  speakScene(currentScene);
+                }
+              }}
+              className="p-1 cursor-pointer"
+              aria-label="Toggle voice narration"
+              title={narrationOn ? 'Mute narration' : 'Enable narration'}
+            >
+              {narrationOn ? <Volume2 className="w-4 h-4 text-orange-400" /> : <VolumeX className="w-4 h-4" />}
+            </button>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.1}
+              value={narrationOn ? volume : 0}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                setVolume(v);
+                if (v > 0 && !narrationOn) setNarrationOn(true);
+              }}
+              aria-label="Narration volume"
+              className="w-14 accent-orange-500 cursor-pointer"
+            />
+          </div>
+
           <button
             type="button"
-            onClick={() => {
-              const next = !narrationOn;
-              setNarrationOn(next);
-              if (!next) {
-                stopSpeech();
-                setVoiceStatus('Voice muted');
-              } else if (playing) {
-                speakScene(currentScene);
-              }
-            }}
-            className="p-2 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-subtle)] cursor-pointer"
-            aria-label="Toggle voice narration"
-            title={narrationOn ? 'Mute narration' : 'Enable narration'}
+            onClick={() => setShowSceneList((s) => !s)}
+            className={`p-2 rounded-xl border cursor-pointer ${
+              showSceneList
+                ? 'bg-orange-500/20 border-orange-500/40 text-orange-300'
+                : 'bg-[var(--bg-secondary)] border-[var(--border-subtle)]'
+            }`}
+            aria-label="Toggle scene list"
+            title="Scenes"
           >
-            {narrationOn ? <Volume2 className="w-4 h-4 text-orange-400" /> : <VolumeX className="w-4 h-4" />}
+            <ListVideo className="w-4 h-4" />
           </button>
 
           <button
@@ -871,6 +1147,96 @@ ${scenes
             <Maximize2 className="w-4 h-4" />
           </button>
         </div>
+      </div>
+
+      {/* Synchronized Terms, Narration & Knowledge Check */}
+      <div className="px-4 pb-4 space-y-3 border-t border-[var(--border-subtle)] pt-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="font-bold text-[var(--text-primary)]">
+            Scene {sceneIdx + 1}: {currentScene.sceneTitle}
+          </div>
+          <span className="text-[11px] text-[var(--text-muted)]">
+            Voice quality depends on browser voices • Captions always available
+          </span>
+        </div>
+
+        <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
+          {currentScene.narration}
+        </p>
+
+        {currentScene.terms && currentScene.terms.length > 0 && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {currentScene.terms.map((t, idx) => (
+              <div key={idx} className="p-2.5 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-subtle)]">
+                <span className="text-xs font-bold text-orange-400">{t.term}: </span>
+                <span className="text-xs text-[var(--text-secondary)]">{t.definition}</span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {currentScene.quizQuestion && (
+          <div className="p-3.5 rounded-xl bg-purple-500/10 border border-purple-500/30 space-y-2">
+            <div className="text-xs font-bold uppercase tracking-wider text-purple-400 flex items-center gap-1.5">
+              <CheckCircle2 className="w-4 h-4" /> Knowledge Check (Pause & Answer)
+            </div>
+            <p className="text-sm font-semibold text-[var(--text-primary)]">{currentScene.quizQuestion.question}</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {currentScene.quizQuestion.options.map((opt) => {
+                const picked = quizAnswer === opt;
+                const isCorrect = opt === currentScene.quizQuestion?.correctAnswer;
+                return (
+                  <button
+                    key={opt}
+                    type="button"
+                    onClick={() => {
+                      setQuizAnswer(opt);
+                      if (playing) {
+                        setPlaying(false);
+                        stopSpeech();
+                      }
+                    }}
+                    className={`text-left px-3 py-2 rounded-lg text-xs font-medium border cursor-pointer ${
+                      quizAnswer
+                        ? isCorrect
+                          ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300'
+                          : picked
+                          ? 'bg-red-500/20 border-red-500 text-red-300'
+                          : 'bg-[var(--bg-secondary)] border-[var(--border-subtle)] opacity-60'
+                        : 'bg-[var(--bg-secondary)] border-[var(--border-subtle)] hover:border-purple-400'
+                    }`}
+                  >
+                    {opt}
+                  </button>
+                );
+              })}
+            </div>
+            {quizAnswer && currentScene.quizQuestion.explanation && (
+              <p className="text-xs text-[var(--text-secondary)] pt-1">
+                <strong>Explanation:</strong> {currentScene.quizQuestion.explanation}
+              </p>
+            )}
+          </div>
+        )}
+
+        {showSceneList && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 pt-1">
+            {scenes.map((sc, idx) => (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => goToScene(idx)}
+                className={`text-left p-2.5 rounded-xl border text-xs cursor-pointer ${
+                  idx === sceneIdx
+                    ? 'bg-orange-500/15 border-orange-500 text-orange-300 font-bold'
+                    : 'bg-[var(--bg-secondary)] border-[var(--border-subtle)] text-[var(--text-secondary)]'
+                }`}
+              >
+                {idx + 1}. {sc.sceneTitle}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

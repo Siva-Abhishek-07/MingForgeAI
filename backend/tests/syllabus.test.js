@@ -59,7 +59,7 @@ Textbooks:
   // 5. Cache-hit skips Gemini for sub-topics and sub-topic actions
   const mockBook = 'Introduction to Algorithms';
   const mockTopic = { id: 'trees-3', unitLabel: 'Unit 3', title: 'Binary Search Trees' };
-  const subKey = makeCacheKey('syl-mock', mockTopic.id, mockBook);
+  const subKey = makeCacheKey('syl-mock', mockTopic.id, mockBook, 'v2-rich');
   const actKey = makeCacheKey('syl-mock', mockTopic.id, 'AVL Rotations', 'flashcards', mockBook);
   const mockSyllabus = {
     _id: 'syl-mock',
@@ -70,7 +70,12 @@ Textbooks:
         cacheKey: subKey,
         topicId: mockTopic.id,
         textbookTitle: mockBook,
-        subtopics: [{ id: 'avl-1', title: 'AVL Rotations', order: 1, source: 'inferred' }],
+        subtopics: Array.from({ length: 10 }, (_, idx) => ({
+          id: `avl-${idx + 1}`,
+          title: idx === 0 ? 'AVL Rotations' : `BST Subtopic ${idx + 1}`,
+          order: idx + 1,
+          source: 'inferred',
+        })),
         source: 'gemini',
       },
     ],
@@ -152,7 +157,127 @@ Textbooks:
     console.log('VERIFIED REAL DBMS R23 PDF:', dbmsParsed.metadata.subjectCode, dbmsParsed.units.length, 'units,', prescribed.length, 'textbooks,', refs.length, 'references,', dbmsParsed.eResources.length, 'e-resources');
   }
 
-  console.log('ALL 7 SYLLABUS TESTS PASSED');
+  // 8. Level-aware deep explanation generation & caching (Beginner)
+  const { generateStudentFriendlyExplanation } = require('../src/services/syllabusService');
+  const { generateVideoOverview } = require('../src/services/aiService');
+  const { isAnyAiConfigured } = require('../src/config/gemini');
+
+  const liveSyllabus = {
+    _id: 'syl-level',
+    subjectName: 'Database Management Systems',
+    textbooks: [],
+    explanationCache: [],
+    save: async () => {},
+  };
+
+  const firstExplain = await generateStudentFriendlyExplanation({
+    syllabus: liveSyllabus,
+    topic: { id: 'dbms-norm', title: 'Normalization' },
+    subtopicTitle: 'Database Normalization',
+    textbookTitle: 'Standard Curriculum / General Syllabus Mode',
+    language: 'English',
+    level: 'Beginner',
+  });
+  assert.strictEqual(firstExplain.explanation.level, 'Beginner');
+  assert.ok(
+    firstExplain.explanation.topicIntroduction || firstExplain.explanation.coreExplanation,
+    'Explanation must include topicIntroduction or coreExplanation'
+  );
+  if (firstExplain.explanation.source === 'gemini') {
+    const secondExplain = await generateStudentFriendlyExplanation({
+      syllabus: liveSyllabus,
+      topic: { id: 'dbms-norm', title: 'Normalization' },
+      subtopicTitle: 'Database Normalization',
+      textbookTitle: 'Standard Curriculum / General Syllabus Mode',
+      language: 'English',
+      level: 'Beginner',
+    });
+    assert.strictEqual(secondExplain.cached, true, 'Second Beginner explanation call must hit cache');
+  }
+
+  // 9. Topic-specific 8+ scene animation structure (DBMS + Non-DBMS fallback/live)
+  const dbmsAnim = await generateVideoOverview({
+    subject: 'Database Management Systems',
+    topic: 'SQL Joins',
+    level: 'Beginner',
+    durationMinutes: 2,
+    language: 'English',
+  });
+  assert.ok(Array.isArray(dbmsAnim.scenes) && dbmsAnim.scenes.length >= 8, 'DBMS animation must have 8+ scenes');
+  assert.ok(dbmsAnim.scenes.some((s) => s.quizQuestion && s.quizQuestion.options?.length >= 2), 'Animation must include Knowledge Check scene');
+
+  const osAnim = await generateVideoOverview({
+    subject: 'Operating Systems',
+    topic: 'Process Scheduling',
+    level: 'Beginner',
+    durationMinutes: 2,
+    language: 'English',
+  });
+  assert.ok(Array.isArray(osAnim.scenes) && osAnim.scenes.length >= 8, 'Non-DBMS animation must have 8+ scenes');
+
+  // 10. Round-robin AI configuration helper exists
+  assert.strictEqual(typeof isAnyAiConfigured, 'function', 'isAnyAiConfigured must be exported');
+
+  // 11. Technical Diagram Engine (multi-discipline classification, retrieval, and validation)
+  const {
+    classifyDiagramRequirement,
+    retrieveOrExtractTextbookDiagram,
+    validateTechnicalDiagram,
+  } = require('../src/services/technicalDiagramService');
+
+  const dcMotorClass = classifyDiagramRequirement({
+    subject: 'Electrical Machines',
+    topic: 'DC Motor',
+    questionText: 'Explain the construction and working principle of a DC motor with a neat labeled diagram.',
+  });
+  assert.strictEqual(dcMotorClass.requiresDiagram, true);
+  assert.strictEqual(dcMotorClass.category, 'machine_construction');
+
+  const mechClass = classifyDiagramRequirement({
+    subject: 'Thermodynamics',
+    topic: '4-Stroke IC Engine',
+  });
+  assert.strictEqual(mechClass.category, 'mechanical_system');
+
+  const civilClass = classifyDiagramRequirement({
+    subject: 'Structural Analysis',
+    topic: 'Simply Supported Beam',
+  });
+  assert.strictEqual(civilClass.category, 'civil_structure');
+
+  const csClass = classifyDiagramRequirement({
+    subject: 'DBMS',
+    topic: 'Three-Schema Architecture',
+  });
+  assert.strictEqual(csClass.category, 'cs_architecture');
+
+  const validated = validateTechnicalDiagram({
+    requiresDiagram: true,
+    diagramCategory: 'electrical_circuit',
+    title: 'Half-Wave Rectifier',
+    components: [
+      { id: 'c1', name: 'AC Source', symbolType: 'voltage_source', function: 'Supplies AC input', position: 'Left', interaction: 'Feeds diode' },
+      { id: 'c2', name: 'PN Diode', symbolType: 'diode', function: 'Conducts in forward bias', position: 'Middle', interaction: 'Rectifies AC' },
+      { id: 'c3', name: 'Load Resistor', symbolType: 'resistor', function: 'Develops DC output', position: 'Right', interaction: 'Receives pulsating DC' },
+    ],
+    connections: [
+      { from: 'c1', to: 'c2', label: 'AC', flowDirection: 'forward', signalType: 'current' },
+      { from: 'c2', to: 'c3', label: 'Pulsating DC', flowDirection: 'forward', signalType: 'current' },
+      { from: 'c3', to: 'missing_node', label: 'Invalid', flowDirection: 'forward', signalType: 'current' },
+    ],
+  });
+  assert.strictEqual(validated.isValid, true);
+  assert.strictEqual(validated.diagram.connections.length, 2, 'Dangling connections must be filtered out');
+
+  const tbRefMiss = retrieveOrExtractTextbookDiagram({
+    syllabus: { uploadedTextbooks: [] },
+    bookTitle: 'Electrical Machinery',
+    subtopicTitle: 'DC Motor',
+    topicTitle: 'DC Machines',
+  });
+  assert.strictEqual(tbRefMiss.found, false);
+
+  console.log('ALL 11 SYLLABUS TESTS PASSED');
 }
 
 run().catch((err) => {

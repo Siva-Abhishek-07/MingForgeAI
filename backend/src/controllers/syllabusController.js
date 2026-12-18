@@ -8,6 +8,7 @@ const {
   parseSyllabusWithAI,
   inferSubtopicsForTopic,
   generateStudentFriendlyExplanation,
+  generateCheckUnderstandingQuestions,
   getOrGenerateSubtopicAction,
   getOrGenerateTextbookPreview,
   getOrGenerateShortNotes,
@@ -229,7 +230,7 @@ async function getPaginatedSubtopics(req, res, next) {
       textbookTitle: bookTitle,
     });
 
-    const paginationResult = paginateItems(result.subtopics || [], req.query.page || 1, req.query.limit || 5);
+    const paginationResult = paginateItems(result.subtopics || [], req.query.page || 1, req.query.limit || 15);
     res.json({
       syllabusMeta: {
         _id: syllabus._id,
@@ -443,7 +444,7 @@ async function getOrInferSubtopics(req, res, next) {
 
 async function explainSubtopic(req, res, next) {
   try {
-    const { topicId, subtopicTitle, textbookTitle, language = 'English' } = req.body || {};
+    const { topicId, subtopicTitle, textbookTitle, language = 'English', level = 'Beginner' } = req.body || {};
     if (!topicId || !subtopicTitle) {
       return res.status(400).json({ error: 'topicId and subtopicTitle are required.' });
     }
@@ -469,8 +470,43 @@ async function explainSubtopic(req, res, next) {
       subtopicTitle: String(subtopicTitle).trim(),
       textbookTitle: textbookTitle || recommendedBook,
       language,
+      level,
     });
 
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function checkUnderstanding(req, res, next) {
+  try {
+    const { topicId, subtopicTitle, textbookTitle, language = 'English', level = 'Beginner', count = 5 } = req.body || {};
+    if (!topicId || !subtopicTitle) {
+      return res.status(400).json({ error: 'topicId and subtopicTitle are required.' });
+    }
+    const syllabus = await Syllabus.findOne({ _id: req.params.id, userId: req.user._id });
+    if (!syllabus) {
+      return res.status(404).json({ error: 'Syllabus not found.' });
+    }
+    const topic = findSyllabusTopicById(syllabus, topicId);
+    if (!topic) {
+      return res.status(404).json({ error: 'Topic not found in this syllabus.' });
+    }
+    const recommendedBook =
+      syllabus.textbooks.find((b) => b.isRecommended)?.title ||
+      syllabus.textbooks[0]?.title ||
+      'Standard Curriculum / General Syllabus Mode';
+
+    const result = await generateCheckUnderstandingQuestions({
+      syllabus,
+      topic,
+      subtopicTitle: String(subtopicTitle).trim(),
+      textbookTitle: textbookTitle || recommendedBook,
+      language,
+      level,
+      count,
+    });
     res.json(result);
   } catch (err) {
     next(err);
@@ -631,7 +667,7 @@ async function uploadTextbookPdf(req, res, next) {
 
 async function saveLearningProgress(req, res, next) {
   try {
-    const { subtopicId, completed, savedNote } = req.body || {};
+    const { subtopicId, completed, savedNote, bookmarked, lastAnimationScene } = req.body || {};
     if (!subtopicId) {
       return res.status(400).json({ error: 'subtopicId is required.' });
     }
@@ -643,12 +679,18 @@ async function saveLearningProgress(req, res, next) {
     const existing = (syllabus.learningProgress || []).find((p) => p.subtopicId === subtopicId);
     if (existing) {
       if (typeof completed === 'boolean') existing.completed = completed;
+      if (typeof bookmarked === 'boolean') existing.bookmarked = bookmarked;
+      if (typeof lastAnimationScene === 'number' && lastAnimationScene >= 0) {
+        existing.lastAnimationScene = lastAnimationScene;
+      }
       if (typeof savedNote === 'string') existing.savedNote = savedNote;
       existing.updatedAt = new Date();
     } else {
       syllabus.learningProgress.push({
         subtopicId,
         completed: Boolean(completed),
+        bookmarked: Boolean(bookmarked),
+        lastAnimationScene: typeof lastAnimationScene === 'number' && lastAnimationScene >= 0 ? lastAnimationScene : 0,
         savedNote: typeof savedNote === 'string' ? savedNote : '',
         updatedAt: new Date(),
       });
@@ -675,6 +717,7 @@ module.exports = {
   addCustomSubtopic,
   getOrInferSubtopics,
   explainSubtopic,
+  checkUnderstanding,
   runSubtopicAction,
   recordSubtopicQuizAttempt,
   previewTextbook,

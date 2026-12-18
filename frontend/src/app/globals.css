@@ -16,14 +16,14 @@
 
 html.dark {
   color-scheme: dark;
-  --bg-primary: #0F172A;
-  --bg-secondary: #1E293B;
-  --bg-card: #1E293B;
-  --bg-input: #1E293B;
-  --text-primary: #F8FAFC;
-  --text-secondary: #CBD5E1;
-  --text-muted: #94A3B8;
-  --border-subtle: #334155;
+  --bg-primary: #202B3C;
+  --bg-secondary: #263449;
+  --bg-card: #33445A;
+  --bg-input: #304158;
+  --text-primary: #F1F5F9;
+  --text-secondary: #DCE4EE;
+  --text-muted: #B4C2D4;
+  --border-subtle: #455872;
   --accent-orange: #FB923C;
   --accent-purple: #A855F7;
 }
@@ -34,8 +34,59 @@ html.dark select {
 
 html.dark select option,
 html.dark select optgroup {
-  background-color: #1E293B;
-  color: #F8FAFC;
+  background-color: #304158;
+  color: #F1F5F9;
+}
+
+/* Dark Mode Soft Slate-Blue Surface Refinement (strictly background/surface & readable text) */
+html.dark aside,
+html.dark [class*="bg-[#070a15]"],
+html.dark [class*="bg-[#080c1a]"] {
+  background-color: #263449 !important;
+}
+
+html.dark [class*="bg-slate-950"],
+html.dark [class*="bg-zinc-950"],
+html.dark [class*="bg-[#090f1e]"],
+html.dark [class*="bg-[#09090b]"] {
+  background-color: #2C3B50 !important;
+}
+
+html.dark [class*="bg-slate-900"],
+html.dark [class*="bg-zinc-900"] {
+  background-color: #394B61 !important;
+}
+
+html.dark [class*="bg-slate-800"],
+html.dark [class*="bg-zinc-800"] {
+  background-color: #304158 !important;
+}
+
+html.dark [class*="border-slate-800"],
+html.dark [class*="border-slate-700"],
+html.dark [class*="border-zinc-800"],
+html.dark [class*="border-zinc-700"] {
+  border-color: #455872 !important;
+}
+
+html.dark .text-slate-400,
+html.dark .text-slate-500,
+html.dark .text-zinc-400,
+html.dark .text-zinc-500 {
+  color: #B4C2D4 !important;
+}
+
+html.dark .text-slate-300,
+html.dark .text-zinc-300 {
+  color: #DCE4EE !important;
+}
+
+html.dark input,
+html.dark select,
+html.dark textarea {
+  background-color: var(--bg-input);
+  color: var(--text-primary);
+  border-color: var(--border-subtle);
 }
 
 html:not(.dark) select option,
@@ -208,7 +259,7 @@ textarea:focus-visible {
 }
 
 .notebook-paper {
-  background-color: #172033;
+  background-color: #2C3B50;
   background-image:
     linear-gradient(90deg, transparent 42px, rgba(244, 63, 94, 0.35) 42px, rgba(244, 63, 94, 0.35) 44px, transparent 44px),
     repeating-linear-gradient(transparent, transparent 31px, rgba(148, 163, 184, 0.14) 31px, rgba(148, 163, 184, 0.14) 32px);
@@ -225,7 +276,7 @@ html:not(.dark) .notebook-paper {
 
 
 .dot-grid-paper {
-  background-color: #172033;
+  background-color: #2C3B50;
   background-image: radial-gradient(rgba(148, 163, 184, 0.25) 1px, transparent 1px);
   background-size: 18px 18px;
 }

@@ -10,6 +10,7 @@ const {
   addCustomSubtopic,
   getOrInferSubtopics,
   explainSubtopic,
+  checkUnderstanding,
   runSubtopicAction,
   recordSubtopicQuizAttempt,
   previewTextbook,
@@ -42,5 +43,6 @@ router.post('/:id/topics/:topicId/subtopics/action', authenticate, runSubtopicAc
 router.post('/:id/topics/:topicId/subtopics/quiz-answer', authenticate, recordSubtopicQuizAttempt);
 router.post('/:id/subtopics', authenticate, getOrInferSubtopics);
 router.post('/:id/explain', authenticate, explainSubtopic);
+router.post('/:id/check-understanding', authenticate, checkUnderstanding);
 
 module.exports = router;

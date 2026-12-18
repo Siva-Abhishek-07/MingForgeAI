@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { LoadingCard, ErrorBanner } from '@/components/StatusStates';
 import { MermaidDiagram } from '@/components/MermaidDiagram';
+import { TechnicalDiagramViewer } from '@/components/TechnicalDiagramViewer';
 import { apiFetch } from '@/lib/api';
 
 export function SyllabusPreviousPapersPanel({
@@ -348,6 +349,24 @@ export function SyllabusPreviousPapersPanel({
               <LoadingCard message="Generating textbook-grounded answer..." />
             ) : answerData ? (
               <div className="space-y-3 text-sm text-slate-200">
+                {answerData.verificationBadge && (
+                  <div
+                    className={`p-2.5 rounded-xl border text-xs ${
+                      answerData.verificationBadge.status === 'textbook_verified'
+                        ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200'
+                        : answerData.verificationBadge.status === 'partially_verified'
+                        ? 'bg-amber-500/15 border-amber-500/40 text-amber-200'
+                        : 'bg-slate-900/70 border-slate-700 text-slate-300'
+                    }`}
+                  >
+                    <strong>[{answerData.verificationBadge.label}]</strong>
+                    {answerData.verificationBadge.pageNumbers?.length > 0 &&
+                      ` • Page(s): ${answerData.verificationBadge.pageNumbers.join(', ')}`}
+                    {answerData.verificationBadge.status === 'not_verified' &&
+                      answerData.verificationBadge.missingSupportNote &&
+                      ` — ${answerData.verificationBadge.missingSupportNote}`}
+                  </div>
+                )}
                 {answerData.sourceNote && (
                   <div className="p-2.5 rounded-lg bg-slate-900/70 border border-slate-800 text-xs text-slate-300">
                     {answerData.sourceNote}
@@ -367,6 +386,9 @@ export function SyllabusPreviousPapersPanel({
                       <li key={i}>{kp}</li>
                     ))}
                   </ul>
+                )}
+                {answerData.technicalDiagram?.requiresDiagram && (
+                  <TechnicalDiagramViewer diagram={answerData.technicalDiagram} />
                 )}
                 {answerData.mermaidCode && (
                   <MermaidDiagram title="Diagram" mermaidCode={answerData.mermaidCode} />

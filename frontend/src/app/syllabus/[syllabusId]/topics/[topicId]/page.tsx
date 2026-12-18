@@ -23,9 +23,9 @@ export default function TopicSubtopicsPage() {
   const [topic, setTopic] = useState<any>(null);
   const [textbookTitle, setTextbookTitle] = useState('');
   const [subtopics, setSubtopics] = useState<any[]>([]);
-  const [pagination, setPagination] = useState({ page: 1, limit: 5, totalItems: 0, totalPages: 1 });
-  const [perPage, setPerPage] = useState(5);
-  const [customPerPage, setCustomPerPage] = useState('5');
+  const [pagination, setPagination] = useState({ page: 1, limit: 15, totalItems: 0, totalPages: 1 });
+  const [perPage, setPerPage] = useState(15);
+  const [customPerPage, setCustomPerPage] = useState('15');
   const [isCustomLimit, setIsCustomLimit] = useState(false);
 
   const [customTitle, setCustomTitle] = useState('');

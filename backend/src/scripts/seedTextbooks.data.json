@@ -1,0 +1,123 @@
+[
+  {
+    "title": "Data Structures and Algorithms in C++",
+    "authors": ["Michael T. Goodrich"],
+    "edition": "2nd Edition",
+    "subject": "ADS - Data Structures and Algorithms",
+    "branch": "Computer Science & Engineering",
+    "sourceType": "url",
+    "sourceUrl": "https://eduarmandov.wordpress.com/wp-content/uploads/2017/05/c_c-data-structures-and-algorithms-in-c.pdf",
+    "licenseType": "open_access",
+    "accessLevel": "public_indexed"
+  },
+  {
+    "title": "Database Management Systems",
+    "authors": ["Raghu Ramakrishnan", "Johannes Gehrke"],
+    "edition": "3rd Edition",
+    "subject": "DBMS - Database Management Systems",
+    "branch": "Computer Science & Engineering",
+    "sourceType": "url",
+    "sourceUrl": "https://xuanhien.wordpress.com/wp-content/uploads/2011/04/database-management-systems-raghu-ramakrishnan.pdf",
+    "licenseType": "open_access",
+    "accessLevel": "public_indexed"
+  },
+  {
+    "title": "Fundamentals of OOP and Data Structures in Java",
+    "authors": ["Richard Wiener", "Lewis J. Pinson"],
+    "edition": "1st Edition",
+    "subject": "Java",
+    "branch": "Computer Science & Engineering",
+    "sourceType": "url",
+    "sourceUrl": "https://library.uc.edu.kh/userfiles/pdf/8.Fundamentals%20of%20OOP%20and%20Data%20Structures%20in%20Java.pdf",
+    "licenseType": "open_access",
+    "accessLevel": "public_indexed"
+  },
+  {
+    "title": "The C Programming Language",
+    "authors": ["Dennis M. Ritchie", "Brian W. Kernighan"],
+    "edition": "2nd Edition",
+    "subject": "C Programming",
+    "branch": "Computer Science & Engineering",
+    "sourceType": "url",
+    "sourceUrl": "https://seriouscomputerist.atariverse.com/media/pdf/book/C%20Programming%20Language%20-%202nd%20Edition%20(OCR).pdf",
+    "licenseType": "open_access",
+    "accessLevel": "public_indexed"
+  },
+  {
+    "title": "Programming with Python",
+    "authors": ["Thomas Weise"],
+    "edition": "1st Edition",
+    "subject": "Python",
+    "branch": "Computer Science & Engineering",
+    "sourceType": "url",
+    "sourceUrl": "https://thomasweise.github.io/programmingWithPython/programmingWithPython.pdf",
+    "licenseType": "open_access",
+    "accessLevel": "public_indexed"
+  },
+  {
+    "title": "Computer Organization and Architecture",
+    "authors": ["William Stallings"],
+    "edition": "11th Edition",
+    "subject": "Computer Organization and Architecture",
+    "branch": "Computer Science & Engineering",
+    "sourceType": "url",
+    "sourceUrl": "https://os.ecci.ucr.ac.cr/ci0114/material/Stallings/Computer-Organization-Architecture-11th.pdf",
+    "licenseType": "open_access",
+    "accessLevel": "public_indexed"
+  },
+  {
+    "title": "The Rook's Guide to C++",
+    "authors": ["Jeremy A. Hansen", "Kickstarter Backer"],
+    "edition": "1st Edition",
+    "subject": "C++",
+    "branch": "Computer Science & Engineering",
+    "sourceType": "url",
+    "sourceUrl": "https://rooksguide.org/wp-content/uploads/2013/11/rooks-guide-to-c-proof.pdf",
+    "licenseType": "open_access",
+    "accessLevel": "public_indexed"
+  },
+  {
+    "title": "xv6: A Simple, Unix-like Teaching Operating System",
+    "authors": ["Russ Cox", "Frans Kaashoek", "Robert Morris"],
+    "edition": "RISC-V Rev 2",
+    "subject": "OS - Operating Systems",
+    "branch": "Computer Science & Engineering",
+    "sourceType": "url",
+    "sourceUrl": "https://pdos.csail.mit.edu/6.S081/2021/xv6/book-riscv-rev2.pdf",
+    "licenseType": "open_access",
+    "accessLevel": "public_indexed"
+  },
+  {
+    "title": "An Introduction to Computer Networks",
+    "authors": ["Peter L. Dordal"],
+    "edition": "2nd Edition",
+    "subject": "Computer Networks",
+    "branch": "Computer Science & Engineering",
+    "sourceType": "url",
+    "sourceUrl": "https://intronetworks.cs.luc.edu/current1/ComputerNetworks.pdf",
+    "licenseType": "open_access",
+    "accessLevel": "public_indexed"
+  },
+  {
+    "title": "Artificial Intelligence Technology",
+    "authors": ["Huawei Technologies"],
+    "edition": "1st Edition",
+    "subject": "Artificial Intelligence",
+    "branch": "AI & Data Science",
+    "sourceType": "url",
+    "sourceUrl": "https://link.springer.com/content/pdf/10.1007/978-981-19-2879-6.pdf",
+    "licenseType": "open_access",
+    "accessLevel": "public_indexed"
+  },
+  {
+    "title": "A Brief Introduction to Machine Learning for Engineers",
+    "authors": ["Osvaldo Simeone"],
+    "edition": "1st Edition",
+    "subject": "Machine Learning",
+    "branch": "AI & Data Science",
+    "sourceType": "url",
+    "sourceUrl": "https://arxiv.org/pdf/1709.02840",
+    "licenseType": "open_access",
+    "accessLevel": "public_indexed"
+  }
+]

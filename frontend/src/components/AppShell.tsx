@@ -25,6 +25,7 @@ import {
   Moon,
   BookOpen,
   FileText,
+  Library,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 
@@ -32,6 +33,7 @@ const studentNav = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/materials', label: 'Study Materials', icon: FileUp },
   { href: '/syllabus', label: 'Syllabus Explorer', icon: BookOpen },
+  { href: '/textbooks', label: 'Textbook Library', icon: Library },
   { href: '/quiz', label: 'AI Quiz & Diagnosis', icon: Sparkles },
   { href: '/mind-maps', label: 'AI Mind Maps', icon: Network },
   { href: '/video-overviews', label: 'AI Video Overviews', icon: Clapperboard },
