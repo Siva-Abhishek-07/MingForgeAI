@@ -42,12 +42,28 @@ export interface VideoOverviewData {
   keyTakeaways?: string[];
 }
 
-export type VideoStylePreset = 'tech-grid' | 'chalkboard' | 'editorial' | 'vibrant';
+export type VideoStylePreset = 'chalkboard' | 'editorial' | 'tech-grid' | 'vibrant';
 
 const STYLE_THEMES: Record<
   VideoStylePreset,
   { bg: string; grid: string; text: string; accent: string; secondary: string; card: string }
 > = {
+  chalkboard: {
+    bg: '#142e1f',
+    grid: 'rgba(255, 255, 255, 0.06)',
+    text: '#fefce8',
+    accent: '#facc15',
+    secondary: '#86efac',
+    card: '#1c422c',
+  },
+  editorial: {
+    bg: '#faf6ef',
+    grid: 'rgba(24, 24, 27, 0.06)',
+    text: '#18181b',
+    accent: '#ea580c',
+    secondary: '#7e22ce',
+    card: '#ffffff',
+  },
   'tech-grid': {
     bg: '#090f1e',
     grid: 'rgba(56, 189, 248, 0.09)',
@@ -55,22 +71,6 @@ const STYLE_THEMES: Record<
     accent: '#f97316',
     secondary: '#38bdf8',
     card: '#131d36',
-  },
-  chalkboard: {
-    bg: '#163020',
-    grid: 'rgba(255, 255, 255, 0.06)',
-    text: '#fefce8',
-    accent: '#facc15',
-    secondary: '#86efac',
-    card: '#1d3d29',
-  },
-  editorial: {
-    bg: '#faf8f5',
-    grid: 'rgba(24, 24, 27, 0.06)',
-    text: '#18181b',
-    accent: '#ea580c',
-    secondary: '#7e22ce',
-    card: '#ffffff',
   },
   vibrant: {
     bg: '#14092a',
@@ -82,15 +82,117 @@ const STYLE_THEMES: Record<
   },
 };
 
+function drawPerson(
+  ctx: CanvasRenderingContext2D,
+  {
+    x,
+    y,
+    scale = 1,
+    shirtColor,
+    skinColor,
+    hairColor,
+    isSpeaking,
+    blink,
+    pointAngle = -0.3,
+    isChild = false,
+  }: {
+    x: number;
+    y: number;
+    scale?: number;
+    shirtColor: string;
+    skinColor: string;
+    hairColor: string;
+    isSpeaking: boolean;
+    blink: boolean;
+    pointAngle?: number;
+    isChild?: boolean;
+  }
+) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+
+  // Torso / shirt
+  ctx.fillStyle = shirtColor;
+  ctx.beginPath();
+  ctx.roundRect(-24, 18, 48, isChild ? 46 : 58, 14);
+  ctx.fill();
+
+  // Pointing arm
+  ctx.save();
+  ctx.translate(18, 28);
+  ctx.rotate(pointAngle);
+  ctx.strokeStyle = shirtColor;
+  ctx.lineWidth = 10;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(38, -8);
+  ctx.stroke();
+  // Hand
+  ctx.fillStyle = skinColor;
+  ctx.beginPath();
+  ctx.arc(41, -9, 6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Head
+  ctx.fillStyle = skinColor;
+  ctx.beginPath();
+  ctx.arc(0, -6, isChild ? 20 : 23, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Hair
+  ctx.fillStyle = hairColor;
+  ctx.beginPath();
+  ctx.arc(0, -12, isChild ? 20 : 23, Math.PI, 0);
+  ctx.fill();
+
+  // Eyes
+  ctx.fillStyle = '#0f172a';
+  if (blink) {
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.moveTo(-10, -8);
+    ctx.lineTo(-4, -8);
+    ctx.moveTo(4, -8);
+    ctx.lineTo(10, -8);
+    ctx.stroke();
+  } else {
+    ctx.beginPath();
+    ctx.arc(-7, -8, 2.6, 0, Math.PI * 2);
+    ctx.arc(7, -8, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Animated speaking mouth
+  ctx.fillStyle = '#9f1239';
+  if (isSpeaking) {
+    ctx.beginPath();
+    ctx.ellipse(0, 3, 5.5, 4.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.strokeStyle = '#7c2d12';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 1, 5, 0.1 * Math.PI, 0.9 * Math.PI);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
 export function VideoOverviewPlayer({
   video,
-  stylePreset = 'tech-grid',
+  stylePreset = 'chalkboard',
 }: {
   video: VideoOverviewData;
   stylePreset?: VideoStylePreset;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const utterRef = useRef<SpeechSynthesisUtterance | null>(null);
 
   const [sceneIdx, setSceneIdx] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -99,13 +201,33 @@ export function VideoOverviewPlayer({
   const [narrationOn, setNarrationOn] = useState(true);
   const [showCaptions, setShowCaptions] = useState(true);
   const [voiceStatus, setVoiceStatus] = useState<string>('');
+  const [isSpeakingNow, setIsSpeakingNow] = useState(false);
 
   const scenes = video.scenes || [];
   const currentScene = scenes[sceneIdx];
   const sceneDuration = Math.max(5, currentScene?.duration || 12);
-  const theme = STYLE_THEMES[stylePreset] || STYLE_THEMES['tech-grid'];
+  const theme = STYLE_THEMES[stylePreset] || STYLE_THEMES.chalkboard;
+
+  function playSoftCue() {
+    try {
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(523.25, ctx.currentTime);
+      gain.gain.setValueAtTime(0.04, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.18);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.18);
+    } catch {}
+  }
 
   function stopSpeech() {
+    setIsSpeakingNow(false);
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
@@ -114,7 +236,7 @@ export function VideoOverviewPlayer({
   function speakScene(scene: VideoScene | undefined) {
     if (!narrationOn || !scene) return;
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-      setVoiceStatus('Browser speech synthesis unavailable');
+      setVoiceStatus('Speech unavailable on this browser');
       return;
     }
     try {
@@ -124,7 +246,11 @@ export function VideoOverviewPlayer({
 
       const text = scene.narration || scene.captions || scene.sceneTitle;
       const utter = new SpeechSynthesisUtterance(text);
+      utterRef.current = utter; // Prevent Chrome GC from cutting off speech
+      utter.volume = 1;
+      utter.pitch = 1;
       utter.rate = speed;
+
       const targetLang = video.language === 'Hindi' ? 'hi' : video.language === 'Telugu' ? 'te' : 'en';
       const voices = synth.getVoices();
       const matched =
@@ -132,11 +258,20 @@ export function VideoOverviewPlayer({
         voices.find((v) => v.lang.toLowerCase().startsWith('en')) ||
         voices[0];
       if (matched) utter.voice = matched;
-      utter.onstart = () => setVoiceStatus(`Narrating (${matched?.name || 'Browser Voice'})`);
-      utter.onerror = () => setVoiceStatus('Audio blocked by browser — click Play again');
+
+      utter.onstart = () => {
+        setIsSpeakingNow(true);
+        setVoiceStatus(`Audio: ${matched?.name || 'System Voice'}`);
+      };
+      utter.onend = () => setIsSpeakingNow(false);
+      utter.onerror = () => {
+        setIsSpeakingNow(false);
+        setVoiceStatus('Tap Play again to enable audio');
+      };
+
       synth.speak(utter);
     } catch {
-      setVoiceStatus('Voice narration unavailable');
+      setVoiceStatus('Audio unavailable');
     }
   }
 
@@ -161,6 +296,7 @@ export function VideoOverviewPlayer({
           if (sceneIdx < scenes.length - 1) {
             const nextIdx = sceneIdx + 1;
             setSceneIdx(nextIdx);
+            playSoftCue();
             speakScene(scenes[nextIdx]);
             return 0;
           } else {
@@ -175,7 +311,7 @@ export function VideoOverviewPlayer({
     return () => clearInterval(interval);
   }, [playing, sceneIdx, speed, sceneDuration, currentScene, scenes]);
 
-  // Distinct 60fps HTML5 Canvas renderer per stylePreset
+  // 60fps HTML5 Canvas renderer with real-life animated Tutor / Child characters
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !currentScene) return;
@@ -187,12 +323,31 @@ export function VideoOverviewPlayer({
     const progress = Math.min(1, elapsedInScene / sceneDuration);
     const nodes = currentScene.visualData?.nodes || [video.topic];
     const activeNodeIdx = Math.min(nodes.length - 1, Math.floor(progress * nodes.length));
+    const mouthOpen = (playing || isSpeakingNow) && Math.sin(elapsedInScene * 14) > 0;
+    const blink = Math.floor(elapsedInScene * 1.5) % 9 === 0 && (elapsedInScene * 1.5) % 1 < 0.15;
 
-    // 1. Style-specific Background
+    // 1. Background per style
     ctx.fillStyle = theme.bg;
     ctx.fillRect(0, 0, w, h);
 
-    if (stylePreset === 'tech-grid') {
+    if (stylePreset === 'chalkboard') {
+      // Classroom wall + green blackboard on the right
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#142e1f';
+      ctx.strokeStyle = '#92400e';
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.roundRect(190, 20, w - 210, h - 40, 10);
+      ctx.fill();
+      ctx.stroke();
+    } else if (stylePreset === 'editorial') {
+      // Warm study room + desk at bottom
+      ctx.fillStyle = '#faf6ef';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#e7dcc8';
+      ctx.fillRect(0, h - 55, w, 55);
+    } else if (stylePreset === 'tech-grid') {
       ctx.strokeStyle = theme.grid;
       ctx.lineWidth = 1;
       const offset = (elapsedInScene * 18) % 40;
@@ -208,121 +363,109 @@ export function VideoOverviewPlayer({
         ctx.lineTo(w, y);
         ctx.stroke();
       }
-    } else if (stylePreset === 'chalkboard') {
-      // Wooden chalkboard frame & chalk dust speckles
-      ctx.strokeStyle = '#78350f';
-      ctx.lineWidth = 12;
-      ctx.strokeRect(6, 6, w - 12, h - 12);
-      ctx.fillStyle = 'rgba(255,255,255,0.06)';
-      for (let i = 0; i < 45; i++) {
-        const cx = ((i * 197) % (w - 40)) + 20;
-        const cy = ((i * 113) % (h - 40)) + 20;
-        ctx.fillRect(cx, cy, 2, 2);
-      }
-    } else if (stylePreset === 'editorial') {
-      // Ruled notebook lines
-      ctx.strokeStyle = theme.grid;
-      ctx.lineWidth = 1;
-      for (let y = 48; y < h; y += 32) {
-        ctx.beginPath();
-        ctx.moveTo(32, y);
-        ctx.lineTo(w - 32, y);
-        ctx.stroke();
-      }
-      ctx.strokeStyle = 'rgba(234, 88, 12, 0.25)';
-      ctx.beginPath();
-      ctx.moveTo(64, 20);
-      ctx.lineTo(64, h - 20);
-      ctx.stroke();
     } else if (stylePreset === 'vibrant') {
-      // Floating animated gradient orbs
-      const orbX = w * 0.25 + Math.sin(elapsedInScene * 1.2) * 80;
-      const orbY = h * 0.4 + Math.cos(elapsedInScene * 0.9) * 40;
-      const grad = ctx.createRadialGradient(orbX, orbY, 10, orbX, orbY, 180);
+      const orbX = w * 0.6 + Math.sin(elapsedInScene * 1.2) * 80;
+      const grad = ctx.createRadialGradient(orbX, h * 0.45, 10, orbX, h * 0.45, 210);
       grad.addColorStop(0, 'rgba(232, 121, 249, 0.28)');
       grad.addColorStop(1, 'rgba(20, 9, 42, 0)');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, w, h);
-
-      const orb2X = w * 0.75 + Math.cos(elapsedInScene * 1.1) * 70;
-      const grad2 = ctx.createRadialGradient(orb2X, h * 0.6, 10, orb2X, h * 0.6, 190);
-      grad2.addColorStop(0, 'rgba(251, 146, 60, 0.25)');
-      grad2.addColorStop(1, 'rgba(20, 9, 42, 0)');
-      ctx.fillStyle = grad2;
-      ctx.fillRect(0, 0, w, h);
     }
 
-    // 2. Scene Badge & Title
+    // 2. Real-Life Characters!
+    const pointAngle = -0.35 + Math.sin(elapsedInScene * 2.5) * 0.12;
+    if (stylePreset === 'editorial') {
+      // Mentor explaining to a child/student
+      drawPerson(ctx, {
+        x: 90,
+        y: 235,
+        scale: 1.05,
+        shirtColor: '#ea580c',
+        skinColor: '#f1c27d',
+        hairColor: '#1e293b',
+        isSpeaking: mouthOpen,
+        blink,
+        pointAngle,
+      });
+      drawPerson(ctx, {
+        x: 170,
+        y: 255,
+        scale: 0.85,
+        shirtColor: '#7e22ce',
+        skinColor: '#f1c27d',
+        hairColor: '#334155',
+        isSpeaking: false,
+        blink,
+        pointAngle: 0.3,
+        isChild: true,
+      });
+    } else {
+      // Teacher standing at blackboard / AI stage
+      drawPerson(ctx, {
+        x: 95,
+        y: 235,
+        scale: 1.15,
+        shirtColor: stylePreset === 'chalkboard' ? '#0284c7' : '#f97316',
+        skinColor: '#f1c27d',
+        hairColor: '#1e293b',
+        isSpeaking: mouthOpen,
+        blink,
+        pointAngle,
+      });
+    }
+
+    // 3. Board / Stage Content (shifted right so teacher never overlaps)
+    const boardLeft = 215;
+    const boardW = w - boardLeft - 25;
+    const boardCenterX = boardLeft + boardW / 2;
     const fontFamily = stylePreset === 'chalkboard' ? 'Georgia, serif' : 'system-ui, sans-serif';
+
     ctx.fillStyle = theme.accent;
-    ctx.font = `bold 13px ${fontFamily}`;
+    ctx.font = `bold 12px ${fontFamily}`;
     ctx.textAlign = 'left';
     ctx.fillText(
-      `SCENE ${sceneIdx + 1} / ${scenes.length}  •  ${currentScene.visualType.toUpperCase()}  •  ${stylePreset.toUpperCase()}`,
-      stylePreset === 'editorial' ? 80 : 32,
-      36
+      `SCENE ${sceneIdx + 1} / ${scenes.length}  •  ${currentScene.visualType.toUpperCase()}`,
+      boardLeft + 16,
+      50
     );
 
-    ctx.save();
-    ctx.globalAlpha = Math.min(1, elapsedInScene * 2.5 + 0.35);
     ctx.fillStyle = theme.text;
-    ctx.font = `800 26px ${fontFamily}`;
+    ctx.font = `800 22px ${fontFamily}`;
     ctx.textAlign = 'center';
-    ctx.fillText(currentScene.sceneTitle, w / 2, 88, w - 100);
+    ctx.fillText(currentScene.sceneTitle, boardCenterX, 88, boardW - 32);
 
-    if (stylePreset === 'chalkboard') {
-      ctx.strokeStyle = theme.accent;
-      ctx.lineWidth = 2;
-      ctx.setLineDash([6, 4]);
-      ctx.beginPath();
-      ctx.moveTo(w / 2 - 160, 100);
-      ctx.lineTo(w / 2 + 160, 100);
-      ctx.stroke();
-      ctx.setLineDash([]);
-    }
-    ctx.restore();
-
-    // 3. Draw Nodes & Style-Specific Connectors
-    const count = Math.min(4, nodes.length);
-    const cardW = count <= 2 ? 240 : 185;
-    const cardH = 74;
-    const gap = 36;
+    // 4. Concept Nodes on the Board
+    const count = Math.min(3, nodes.length);
+    const cardW = count <= 2 ? 210 : 180;
+    const cardH = 66;
+    const gap = 28;
     const totalW = count * cardW + (count - 1) * gap;
-    const startX = (w - totalW) / 2;
-    const centerY = 195;
+    const startX = boardCenterX - totalW / 2;
+    const centerY = 185;
 
     for (let i = 0; i < count; i++) {
       const x = startX + i * (cardW + gap);
       const isActive = i === activeNodeIdx;
-      const bounce = isActive ? Math.sin(elapsedInScene * 4) * 5 : 0;
+      const bounce = isActive ? Math.sin(elapsedInScene * 4) * 4 : 0;
       const y = centerY - cardH / 2 + bounce;
 
       if (i < count - 1) {
         const arrowProg = Math.max(0, Math.min(1, progress * count - i));
         ctx.strokeStyle = theme.secondary;
-        ctx.lineWidth = stylePreset === 'vibrant' ? 3.5 : 2.5;
-        if (stylePreset === 'chalkboard') ctx.setLineDash([5, 5]);
+        ctx.lineWidth = 2.5;
+        if (stylePreset === 'chalkboard') ctx.setLineDash([5, 4]);
         ctx.beginPath();
         ctx.moveTo(x + cardW + 4, centerY);
-        if (stylePreset === 'vibrant') {
-          ctx.quadraticCurveTo(
-            x + cardW + gap / 2,
-            centerY - 22,
-            x + cardW + 4 + (gap - 8) * arrowProg,
-            centerY
-          );
-        } else {
-          ctx.lineTo(x + cardW + 4 + (gap - 8) * arrowProg, centerY);
-        }
+        ctx.lineTo(x + cardW + 4 + (gap - 8) * arrowProg, centerY);
         ctx.stroke();
         ctx.setLineDash([]);
       }
 
-      const radius = stylePreset === 'vibrant' ? 34 : stylePreset === 'editorial' ? 4 : 14;
+      const radius = stylePreset === 'vibrant' ? 28 : stylePreset === 'editorial' ? 6 : 12;
       ctx.fillStyle = isActive ? theme.accent : theme.card;
       ctx.strokeStyle = isActive ? theme.text : theme.secondary;
       ctx.lineWidth = isActive ? 2.5 : 1.5;
-      if (stylePreset === 'chalkboard') ctx.setLineDash([8, 4]);
+      if (stylePreset === 'chalkboard') ctx.setLineDash([7, 4]);
       ctx.beginPath();
       ctx.roundRect(x, y, cardW, cardH, radius);
       ctx.fill();
@@ -330,28 +473,27 @@ export function VideoOverviewPlayer({
       ctx.setLineDash([]);
 
       ctx.fillStyle = isActive ? '#ffffff' : theme.text;
-      ctx.font = `${isActive ? '700' : '600'} 14px ${fontFamily}`;
+      ctx.font = `${isActive ? '700' : '600'} 13px ${fontFamily}`;
       ctx.textAlign = 'center';
-      const label = nodes[i].length > 22 ? `${nodes[i].slice(0, 20)}…` : nodes[i];
-      ctx.fillText(label, x + cardW / 2, y + cardH / 2 + 5, cardW - 16);
+      const label = nodes[i].length > 21 ? `${nodes[i].slice(0, 19)}…` : nodes[i];
+      ctx.fillText(label, x + cardW / 2, y + cardH / 2 + 4, cardW - 14);
     }
 
-    // 4. Definition Banner
     if (currentScene.visualData?.definition) {
       ctx.fillStyle = theme.card;
       ctx.strokeStyle = theme.secondary;
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.roundRect(w / 2 - 280, 275, 560, 44, 10);
+      ctx.roundRect(boardCenterX - 240, 260, 480, 42, 10);
       ctx.fill();
       ctx.stroke();
 
       ctx.fillStyle = theme.text;
-      ctx.font = `500 13px ${fontFamily}`;
+      ctx.font = `500 12.5px ${fontFamily}`;
       ctx.textAlign = 'center';
-      ctx.fillText(currentScene.visualData.definition.slice(0, 82), w / 2, 302, 530);
+      ctx.fillText(currentScene.visualData.definition.slice(0, 74), boardCenterX, 286, 455);
     }
-  }, [currentScene, elapsedInScene, sceneDuration, sceneIdx, scenes.length, stylePreset, theme, video.topic]);
+  }, [currentScene, elapsedInScene, isSpeakingNow, playing, sceneDuration, sceneIdx, scenes.length, stylePreset, theme, video.topic]);
 
   function handlePlayPause() {
     if (playing) {
@@ -359,6 +501,7 @@ export function VideoOverviewPlayer({
       stopSpeech();
     } else {
       setPlaying(true);
+      playSoftCue();
       speakScene(currentScene);
     }
   }
@@ -375,6 +518,7 @@ export function VideoOverviewPlayer({
     setSceneIdx(0);
     setElapsedInScene(0);
     setPlaying(true);
+    playSoftCue();
     speakScene(scenes[0]);
   }
 

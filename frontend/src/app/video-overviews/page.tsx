@@ -19,7 +19,7 @@ export default function VideoOverviewsPage() {
   const [level, setLevel] = useState<'Beginner' | 'Intermediate' | 'Advanced'>('Intermediate');
   const [durationMinutes, setDurationMinutes] = useState<number>(2);
   const [language, setLanguage] = useState<'English' | 'Telugu' | 'Hindi'>('English');
-  const [stylePreset, setStylePreset] = useState<VideoStylePreset>('tech-grid');
+  const [stylePreset, setStylePreset] = useState<VideoStylePreset>('chalkboard');
 
   const [generating, setGenerating] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -259,10 +259,10 @@ export default function VideoOverviewsPage() {
                 onChange={(e) => setStylePreset(e.target.value as VideoStylePreset)}
                 className="w-full px-3 py-2 rounded-xl border text-sm"
               >
-                <option value="tech-grid">Tech Grid</option>
-                <option value="chalkboard">Chalkboard Lesson</option>
-                <option value="editorial">Clean Editorial</option>
-                <option value="vibrant">Vibrant Motion</option>
+                <option value="chalkboard">Teacher at Blackboard</option>
+                <option value="editorial">Mentor &amp; Student</option>
+                <option value="tech-grid">Tech Grid Tutor</option>
+                <option value="vibrant">Vibrant Motion Tutor</option>
               </select>
             </div>
           </div>
