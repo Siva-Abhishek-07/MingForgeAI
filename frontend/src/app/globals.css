@@ -222,3 +222,17 @@ html:not(.dark) .notebook-paper {
     repeating-linear-gradient(transparent, transparent 31px, rgba(59, 130, 246, 0.15) 31px, rgba(59, 130, 246, 0.15) 32px);
   color: #1e293b;
 }
+
+
+.dot-grid-paper {
+  background-color: #172033;
+  background-image: radial-gradient(rgba(148, 163, 184, 0.25) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+html:not(.dark) .dot-grid-paper {
+  background-color: #fffdf5;
+  background-image: radial-gradient(rgba(100, 116, 139, 0.28) 1px, transparent 1px);
+  background-size: 18px 18px;
+  color: #1e293b;
+}

@@ -153,6 +153,41 @@ const syllabusSchema = new mongoose.Schema(
     explanationCache: [explanationCacheSchema],
     subtopicActionsCache: [subtopicActionCacheSchema],
     textbookPreviewsCache: [textbookPreviewCacheSchema],
+    shortNotesCache: [
+      {
+        cacheKey: { type: String, required: true },
+        topicId: { type: String, required: true },
+        subtopicTitle: { type: String, required: true },
+        sourceBook: { type: String, default: '' },
+        language: { type: String, enum: ['English', 'Telugu', 'Hindi'], default: 'English' },
+        title: { type: String, default: '' },
+        summaryLine: { type: String, default: '' },
+        bulletNotes: [
+          {
+            tag: { type: String, default: 'KEY' },
+            text: { type: String, default: '' },
+          },
+        ],
+        formulas: [
+          {
+            label: { type: String, default: '' },
+            expression: { type: String, default: '' },
+            meaning: { type: String, default: '' },
+          },
+        ],
+        diagrams: [
+          {
+            title: { type: String, default: '' },
+            type: { type: String, default: 'flowchart' },
+            mermaidCode: { type: String, default: '' },
+          },
+        ],
+        quickMemoryTrick: { type: String, default: '' },
+        pageStyleHint: { type: String, enum: ['ruled-paper', 'dot-grid'], default: 'ruled-paper' },
+        source: { type: String, default: 'gemini' },
+        createdAt: { type: Date, default: Date.now },
+      },
+    ],
     aiExtractionSource: { type: String, enum: ['gemini', 'heuristic-fallback'], default: 'gemini' },
   },
   { timestamps: true }

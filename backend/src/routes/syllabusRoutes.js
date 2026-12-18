@@ -13,6 +13,7 @@ const {
   runSubtopicAction,
   recordSubtopicQuizAttempt,
   previewTextbook,
+  generateShortNotes,
 } = require('../controllers/syllabusController');
 const { authenticate } = require('../middleware/auth');
 const { uploadSyllabusPdf } = require('../middleware/upload');
@@ -26,6 +27,7 @@ router.delete('/:id', authenticate, deleteSyllabus);
 router.patch('/:id/selected-topics', authenticate, saveSelectedTopics);
 router.get('/:id/selected', authenticate, getSelectedTopics);
 router.post('/:id/textbook-preview', authenticate, previewTextbook);
+router.post('/:id/short-notes', authenticate, generateShortNotes);
 router.get('/:id/topics/:topicId/subtopics', authenticate, getPaginatedSubtopics);
 router.post('/:id/topics/:topicId/subtopics/custom', authenticate, addCustomSubtopic);
 router.post('/:id/topics/:topicId/subtopics/action', authenticate, runSubtopicAction);

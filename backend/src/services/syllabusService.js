@@ -843,6 +843,169 @@ Return ONLY valid JSON:
   return { preview: entry, cached: false };
 }
 
+async function getOrGenerateShortNotes({
+  syllabus,
+  topic,
+  subtopicTitle,
+  textbookTitle,
+  language = 'English',
+}) {
+  const validLang = ['English', 'Telugu', 'Hindi'].includes(language) ? language : 'English';
+  const selectedTextbooks = String(
+    textbookTitle || syllabus.selectedTextbookTitle || 'Standard Curriculum / General Syllabus Mode'
+  ).trim();
+  const cacheKey = makeCacheKey(syllabus._id, topic.id, subtopicTitle, selectedTextbooks, validLang, 'short-notes-v1');
+
+  const cached = (syllabus.shortNotesCache || []).find((c) => c.cacheKey === cacheKey);
+  if (cached && cached.source === 'gemini') {
+    return { shortNotes: cached, cached: true };
+  }
+
+  const bookRecord = (syllabus.textbooks || []).find(
+    (b) => b.title?.toLowerCase() === selectedTextbooks.toLowerCase()
+  );
+  const textbookExcerpt = bookRecord?.onlineSource?.summary || (syllabus.extractedText || '').slice(0, 1200) || 'Not provided';
+
+  const client = getGeminiClient();
+  let data = null;
+  let source = 'fallback';
+
+  if (client) {
+    try {
+      const prompt = `You are an expert study-note creator for MindForge AI.
+Generate concise, exam-ready **short notes** for ONE sub-topic, styled to look like neat, student-friendly handwritten notebook notes.
+
+INPUTS:
+- Subject: ${syllabus.subjectName}
+- Topic: ${topic.title}
+- Sub-topic: ${subtopicTitle}
+- Selected Textbook(s): ${selectedTextbooks}
+- Textbook Excerpt / Notes Context (if available): ${textbookExcerpt}
+- Output Language: ${validLang}  (English | Telugu | Hindi)
+
+STRICT CONSTRAINTS:
+1. SOURCE RESTRICTION: Pull all definitions, terminology, notation, formulas, and explanations strictly from the **Selected Textbook(s)** (and provided excerpt, if any). Do NOT bring in unrelated external frameworks or contradictory notation from other books. If a detail is not covered in the selected textbook excerpt, keep it brief and consistent with standard coverage of that specific textbook.
+2. HANDWRITTEN SHORT-NOTE STYLE:
+   - Keep every point crisp, scannable, and easy to memorize—no long paragraphs.
+   - Use short cues, arrows (->), key symbols, boxed formulas, and brief memory hooks (e.g., "Remember:", "Imp:", "Ex:").
+   - Write all visible notes in ${validLang} while keeping standard formulas/symbols untouched.
+3. FLOWCHARTS & DIAGRAMS:
+   - If the sub-topic has a process, lifecycle, architecture, comparison, hierarchy, or decision flow typically shown in the selected textbook, include 1-2 clean **Mermaid.js** diagrams (\`flowchart TD\`, \`graph LR\`, or \`sequenceDiagram\`).
+   - Keep node labels short (2-5 words) so diagrams render cleanly on mobile screens.
+   - If no diagram naturally applies, return an empty \`diagrams\` array.
+4. Output strictly valid JSON with NO markdown code fences and NO extra prose outside the JSON.
+
+REQUIRED JSON SCHEMA:
+{
+  "title": "Sub-topic title in ${validLang}",
+  "sourceBook": "${selectedTextbooks}",
+  "language": "${validLang}",
+  "summaryLine": "1-line crisp definition from the selected textbook",
+  "bulletNotes": [
+    {
+      "tag": "DEF | KEY | RULE | EX | IMP",
+      "text": "Short, notebook-style point (max 1-2 short lines)"
+    }
+  ],
+  "formulas": [
+    {
+      "label": "Formula name",
+      "expression": "Exact textbook notation",
+      "meaning": "Brief 1-line variable key"
+    }
+  ],
+  "diagrams": [
+    {
+      "title": "Diagram / Flowchart title",
+      "type": "flowchart | diagram | hierarchy",
+      "mermaidCode": "flowchart TD\\n  A[Start] --> B[Step]"
+    }
+  ],
+  "quickMemoryTrick": "One short mnemonic or exam tip in ${validLang}",
+  "pageStyleHint": "ruled-paper | dot-grid"
+}`;
+
+      const response = await generateWithTimeout({
+        contents: prompt,
+        config: { responseMimeType: 'application/json' },
+        timeoutMs: 22000,
+      });
+
+      const parsed = safeParseJson(response.text);
+      if (parsed && parsed.summaryLine && Array.isArray(parsed.bulletNotes)) {
+        const validTags = new Set(['DEF', 'KEY', 'RULE', 'EX', 'IMP']);
+        data = {
+          title: String(parsed.title || subtopicTitle),
+          sourceBook: String(parsed.sourceBook || selectedTextbooks),
+          language: validLang,
+          summaryLine: String(parsed.summaryLine),
+          bulletNotes: parsed.bulletNotes.slice(0, 12).map((b) => ({
+            tag: validTags.has(String(b?.tag || '').toUpperCase()) ? String(b.tag).toUpperCase() : 'KEY',
+            text: String(b?.text || ''),
+          })),
+          formulas: Array.isArray(parsed.formulas)
+            ? parsed.formulas.slice(0, 5).map((f) => ({
+                label: String(f?.label || ''),
+                expression: String(f?.expression || ''),
+                meaning: String(f?.meaning || ''),
+              }))
+            : [],
+          diagrams: Array.isArray(parsed.diagrams)
+            ? parsed.diagrams
+                .filter((d) => d && d.mermaidCode && String(d.mermaidCode).trim().length > 5)
+                .slice(0, 2)
+                .map((d) => ({
+                  title: String(d.title || 'Flowchart'),
+                  type: String(d.type || 'flowchart'),
+                  mermaidCode: String(d.mermaidCode).trim(),
+                }))
+            : [],
+          quickMemoryTrick: String(parsed.quickMemoryTrick || ''),
+          pageStyleHint: parsed.pageStyleHint === 'dot-grid' ? 'dot-grid' : 'ruled-paper',
+        };
+        source = 'gemini';
+      }
+    } catch (err) {
+      console.warn('Gemini handwritten short notes failed, using fallback:', err.message);
+    }
+  }
+
+  if (!data) {
+    data = {
+      title: subtopicTitle,
+      sourceBook: selectedTextbooks,
+      language: validLang,
+      summaryLine: `${subtopicTitle} — core concept under ${topic.title} (${selectedTextbooks}).`,
+      bulletNotes: [
+        { tag: 'DEF', text: `${subtopicTitle} -> foundational topic in ${topic.title}.` },
+        { tag: 'KEY', text: `Follow exact notation & definitions from ${selectedTextbooks}.` },
+        { tag: 'RULE', text: `Verify prerequisites and boundary conditions before solving.` },
+        { tag: 'IMP', text: `Frequently tested via short derivations, comparisons, or traces.` },
+      ],
+      formulas: [],
+      diagrams: [],
+      quickMemoryTrick: `Remember: Definition -> Rule -> Edge Case (${subtopicTitle}).`,
+      pageStyleHint: 'ruled-paper',
+    };
+  }
+
+  const entry = {
+    cacheKey,
+    topicId: topic.id,
+    subtopicTitle,
+    ...data,
+    source,
+  };
+
+  if (source === 'gemini') {
+    syllabus.shortNotesCache = (syllabus.shortNotesCache || []).filter((c) => c.cacheKey !== cacheKey);
+    syllabus.shortNotesCache.push(entry);
+    await syllabus.save();
+  }
+
+  return { shortNotes: entry, cached: false };
+}
+
 module.exports = {
   makeCacheKey,
   paginateItems,
@@ -851,4 +1014,5 @@ module.exports = {
   generateStudentFriendlyExplanation,
   getOrGenerateSubtopicAction,
   getOrGenerateTextbookPreview,
+  getOrGenerateShortNotes,
 };

@@ -29,6 +29,7 @@ import { MindMapCanvas } from '@/components/MindMapCanvas';
 import { VideoOverviewPlayer } from '@/components/VideoOverviewPlayer';
 import { TextbookDiagram } from '@/components/TextbookDiagram';
 import { FlipFlashcard } from '@/components/FlipFlashcard';
+import { HandwrittenShortNotesCard, ShortNotesData } from '@/components/HandwrittenShortNotesCard';
 import { apiFetch } from '@/lib/api';
 
 type HubTab = 'explanation' | 'quiz' | 'flashcards' | 'mindmap' | 'animation' | 'planner';
@@ -52,6 +53,7 @@ export default function SubtopicActionHubPage() {
   const [language, setLanguage] = useState<Language>('English');
   const [explainView, setExplainView] = useState<ExplainView>('all');
   const [explanation, setExplanation] = useState<any>(null);
+  const [shortNotes, setShortNotes] = useState<ShortNotesData | null>(null);
   const [onlineSource, setOnlineSource] = useState<any>(null);
   const [loadingExp, setLoadingExp] = useState(false);
   const [showCheckAnswer, setShowCheckAnswer] = useState(false);
@@ -109,17 +111,29 @@ export default function SubtopicActionHubPage() {
       setError('');
       setLoadingExp(true);
       setShowCheckAnswer(false);
-      const res = await apiFetch<{ explanation: any; onlineSource?: any }>(`/syllabus/${syllabusId}/explain`, {
-        method: 'POST',
-        body: JSON.stringify({
-          topicId,
-          subtopicTitle,
-          textbookTitle,
-          language: lang,
+      const [res, notesRes] = await Promise.all([
+        apiFetch<{ explanation: any; onlineSource?: any }>(`/syllabus/${syllabusId}/explain`, {
+          method: 'POST',
+          body: JSON.stringify({
+            topicId,
+            subtopicTitle,
+            textbookTitle,
+            language: lang,
+          }),
         }),
-      });
+        apiFetch<{ shortNotes: ShortNotesData }>(`/syllabus/${syllabusId}/short-notes`, {
+          method: 'POST',
+          body: JSON.stringify({
+            topicId,
+            subtopicTitle,
+            textbookTitle,
+            language: lang,
+          }),
+        }).catch(() => null),
+      ]);
       setExplanation(res.explanation);
       setOnlineSource(res.onlineSource || null);
+      if (notesRes?.shortNotes) setShortNotes(notesRes.shortNotes);
     } catch (err: any) {
       setError(err.message || 'Failed to load explanation');
     } finally {
@@ -421,46 +435,34 @@ export default function SubtopicActionHubPage() {
                 )}
 
                 {/* 2. HANDWRITTEN NOTEBOOK VIEW */}
-                {(explainView === 'all' || explainView === 'handwritten') && (
-                  <div className="rounded-2xl border border-amber-500/30 overflow-hidden shadow-sm">
-                    <div className="px-5 py-2.5 bg-amber-500/10 border-b border-amber-500/20 flex items-center justify-between">
-                      <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
-                        <PenTool className="w-4 h-4" />
-                        Handwritten Notebook Explanation
-                      </span>
-                      {explanation.handwrittenNotes?.marginNote && (
-                        <span className="font-handwriting text-sm text-rose-300 font-semibold">
-                          ★ {explanation.handwrittenNotes.marginNote}
+                {(explainView === 'all' || explainView === 'handwritten') &&
+                  (shortNotes ? (
+                    <HandwrittenShortNotesCard notes={shortNotes} />
+                  ) : (
+                    <div className="rounded-2xl border border-amber-500/30 overflow-hidden shadow-sm">
+                      <div className="px-5 py-2.5 bg-amber-500/10 border-b border-amber-500/20 flex items-center justify-between">
+                        <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                          <PenTool className="w-4 h-4" />
+                          Handwritten Notebook Explanation
                         </span>
-                      )}
-                    </div>
-                    <div className="notebook-paper pl-14 pr-6 py-5 space-y-4">
-                      <h3 className="font-handwriting text-2xl font-bold text-orange-300 underline decoration-amber-400/60">
-                        {explanation.handwrittenNotes?.title || `${subtopicTitle} — Quick Notes`}
-                      </h3>
-                      <ul className="space-y-1 font-handwriting text-xl text-slate-100">
-                        {(explanation.handwrittenNotes?.bullets || explanation.keyPoints || []).map(
-                          (line: string, i: number) => (
-                            <li key={i} className="flex items-start gap-2">
-                              <span className="text-amber-400">✎</span>
-                              <span>{line}</span>
-                            </li>
-                          )
-                        )}
-                      </ul>
-                      {explanation.diagram?.hasDiagram && (
-                        <div className="pt-2 space-y-2">
-                          <TextbookDiagram diagram={explanation.diagram} mode="handwritten" />
-                          {explanation.handwrittenNotes?.diagramSketchNote && (
-                            <p className="font-handwriting text-lg text-amber-300">
-                              ↳ Note: {explanation.handwrittenNotes.diagramSketchNote}
-                            </p>
+                      </div>
+                      <div className="notebook-paper pl-14 pr-6 py-5 space-y-4">
+                        <h3 className="font-handwriting text-2xl font-bold text-orange-300 underline decoration-amber-400/60">
+                          {explanation.handwrittenNotes?.title || `${subtopicTitle} — Quick Notes`}
+                        </h3>
+                        <ul className="space-y-1 font-handwriting text-xl text-slate-100">
+                          {(explanation.handwrittenNotes?.bullets || explanation.keyPoints || []).map(
+                            (line: string, i: number) => (
+                              <li key={i} className="flex items-start gap-2">
+                                <span className="text-amber-400">✎</span>
+                                <span>{line}</span>
+                              </li>
+                            )
                           )}
-                        </div>
-                      )}
+                        </ul>
+                      </div>
                     </div>
-                  </div>
-                )}
+                  ))}
 
                 {/* 3. STUDENT-FRIENDLY VIEW */}
                 {(explainView === 'all' || explainView === 'student') && (

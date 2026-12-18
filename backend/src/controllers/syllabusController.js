@@ -10,6 +10,7 @@ const {
   generateStudentFriendlyExplanation,
   getOrGenerateSubtopicAction,
   getOrGenerateTextbookPreview,
+  getOrGenerateShortNotes,
   makeCacheKey,
 } = require('../services/syllabusService');
 const { updateBktMastery } = require('../services/bktService');
@@ -483,6 +484,37 @@ async function previewTextbook(req, res, next) {
   }
 }
 
+async function generateShortNotes(req, res, next) {
+  try {
+    const { topicId, subtopicTitle, textbookTitle, language = 'English' } = req.body || {};
+    if (!topicId || !subtopicTitle) {
+      return res.status(400).json({ error: 'topicId and subtopicTitle are required.' });
+    }
+
+    const syllabus = await Syllabus.findOne({ _id: req.params.id, userId: req.user._id });
+    if (!syllabus) {
+      return res.status(404).json({ error: 'Syllabus not found.' });
+    }
+
+    const topic = syllabus.topics.find((t) => t.id === topicId);
+    if (!topic) {
+      return res.status(404).json({ error: 'Topic not found in this syllabus.' });
+    }
+
+    const result = await getOrGenerateShortNotes({
+      syllabus,
+      topic,
+      subtopicTitle: String(subtopicTitle).trim(),
+      textbookTitle,
+      language,
+    });
+
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   uploadSyllabus,
   listSyllabi,
@@ -497,4 +529,5 @@ module.exports = {
   runSubtopicAction,
   recordSubtopicQuizAttempt,
   previewTextbook,
+  generateShortNotes,
 };
