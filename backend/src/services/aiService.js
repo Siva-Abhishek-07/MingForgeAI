@@ -135,20 +135,14 @@ async function generateQuizQuestions({
   materialText = '',
   difficulty = 'Intermediate',
   count = 4,
-  lockedTextbooks = [],
 }) {
   const client = getGeminiClient();
-  const contextSnippet = (materialText || '').slice(0, 3500);
-  const bookRule =
-    lockedTextbooks.length > 0
-      ? `STRICT TEXTBOOK MODE: Generate questions ONLY from these locked textbooks: ${lockedTextbooks.map((b) => b.title).join(', ')}. Every sourceCitation MUST name the exact textbook and page number.`
-      : '';
+  const contextSnippet = (materialText || '').slice(0, 3000);
 
   if (client) {
     try {
       const prompt = `Generate ${count} ${difficulty} MCQs for ${subjectName} (${conceptName}).
-${bookRule}
-${contextSnippet ? `Textbook & Syllabus Context:\n${contextSnippet}` : 'Use standard curriculum.'}
+${contextSnippet ? `Context:\n${contextSnippet}` : 'Use standard curriculum.'}
 
 Return ONLY a JSON array where EVERY object has this exact schema:
 [
@@ -163,7 +157,7 @@ Return ONLY a JSON array where EVERY object has this exact schema:
     "correctAnswer": "B",
     "explanation": "...",
     "difficulty": "${difficulty}",
-    "sourceCitation": "Textbook Title, p. X"
+    "sourceCitation": "Uploaded material or Standard curriculum"
   }
 ]`;
 
@@ -350,30 +344,16 @@ function buildFallbackFlowchart(question, topic) {
   };
 }
 
-async function answerAssistantQuestion({
-  question,
-  topic = '',
-  language = 'English',
-  materialContext = '',
-  strictMode = true,
-  lockedTextbooks = [],
-  figures = [],
-  citations = [],
-}) {
+async function answerAssistantQuestion({ question, topic = '', language = 'English', materialContext = '' }) {
   const client = getGeminiClient();
   const hasMaterial = Boolean(materialContext && materialContext.trim().length > 30);
-  const bookNames = lockedTextbooks.map((b) => b.title).join(', ');
-  const strictInstruction =
-    strictMode && lockedTextbooks.length > 0
-      ? `STRICT TEXTBOOK GROUNDING IS ON. You MUST answer ONLY using the provided textbook excerpts from: ${bookNames}. Cite [Textbook Title, p. X] in your answer. If the excerpts do not cover the question, state clearly that it is outside the 2 selected textbooks.`
-      : '';
 
   if (client) {
     try {
-      const prompt = `You are MindForge AI's Study Assistant. Answer the student's question accurately and concisely in ${language}.
-${strictInstruction}
-${topic ? `Topic: ${topic}` : ''}
-${hasMaterial ? `Approved Textbook & Syllabus Excerpts:\n${materialContext.slice(0, 3500)}` : ''}
+      const prompt = `You are MindForge AI's helpful Study Assistant. Answer the student's question directly, accurately, and concisely in ${language}.
+Always prioritize answering the student's actual question directly, even if it is unrelated to the optional topic label below.
+${topic ? `Optional topic label (use only if relevant to the question): ${topic}` : ''}
+${hasMaterial ? `Uploaded study material excerpt (use only if relevant to the question):\n${materialContext.slice(0, 2500)}` : ''}
 
 Student's question: ${question}
 
@@ -381,7 +361,7 @@ Also generate a clean Mermaid flowchart ("flowchart TD" or "graph LR", max 7 nod
 
 Return ONLY valid JSON:
 {
-  "answer": "Clear direct answer with [Book, p. X] citations if applicable",
+  "answer": "Clear direct answer to the student's question",
   "example": "A brief helpful example (optional, or empty string)",
   "diagram": {
     "type": "mermaid",
@@ -411,10 +391,6 @@ Return ONLY valid JSON:
           answer: parsed.answer,
           example: parsed.example || '',
           diagram,
-          figures,
-          citations,
-          lockedTextbooks,
-          strictMode,
           source: 'gemini',
         };
       }
@@ -424,15 +400,9 @@ Return ONLY valid JSON:
   }
 
   return {
-    answer: hasMaterial
-      ? `Based on your locked textbook${lockedTextbooks.length ? ` (${bookNames})` : ''}: ${materialContext.slice(0, 420)}...`
-      : `Unable to reach live AI right now to answer "${question}". Please try again shortly.`,
+    answer: `Unable to reach live AI right now to answer "${question}". Please try again shortly.`,
     example: '',
     diagram: buildFallbackFlowchart(question, topic),
-    figures,
-    citations,
-    lockedTextbooks,
-    strictMode,
     source: 'fallback',
   };
 }

@@ -13,7 +13,6 @@ const {
 } = require('../services/syllabusService');
 const { updateBktMastery } = require('../services/bktService');
 const { recordStudyActivity, extractTimezoneOffset } = require('../services/streakService');
-const { retrieveTextbookContext } = require('../services/textbookService');
 
 async function uploadSyllabus(req, res, next) {
   try {
@@ -446,29 +445,15 @@ async function explainSubtopic(req, res, next) {
       syllabus.textbooks[0]?.title ||
       'Standard Curriculum / General Syllabus Mode';
 
-    const retrieved = await retrieveTextbookContext({
-      userId: req.user._id,
-      subjectId: syllabus.subjectId,
-      query: `${subtopicTitle} ${topic.title}`,
-      strictMode: true,
-    });
-
     const result = await generateStudentFriendlyExplanation({
       syllabus,
       topic,
       subtopicTitle: String(subtopicTitle).trim(),
       textbookTitle: textbookTitle || recommendedBook,
       language,
-      textbookContext: retrieved.contextText,
-      lockedTextbooks: retrieved.lockedTextbooks,
     });
 
-    res.json({
-      ...result,
-      figures: retrieved.figures,
-      citations: retrieved.citations,
-      lockedTextbooks: retrieved.lockedTextbooks,
-    });
+    res.json(result);
   } catch (err) {
     next(err);
   }

@@ -4,13 +4,6 @@ function normalizeApiBase(raw?: string): string {
 }
 
 const API_BASE = normalizeApiBase(process.env.NEXT_PUBLIC_API_URL);
-const BACKEND_ORIGIN = API_BASE.replace(/\/api$/, '');
-
-export function getAssetUrl(path?: string): string {
-  if (!path) return '';
-  if (/^https?:\/\//i.test(path)) return path;
-  return `${BACKEND_ORIGIN}${path.startsWith('/') ? path : `/${path}`}`;
-}
 
 export function getToken(): string | null {
   if (typeof window === 'undefined') return null;

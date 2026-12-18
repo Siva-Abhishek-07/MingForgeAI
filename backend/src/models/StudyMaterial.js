@@ -8,41 +8,12 @@ const studyMaterialSchema = new mongoose.Schema(
     title: { type: String, required: true, trim: true },
     materialType: {
       type: String,
-      enum: ['syllabus', 'notes', 'previous_paper', 'textbook'],
+      enum: ['syllabus', 'notes', 'previous_paper'],
       default: 'notes',
     },
     fileName: { type: String, required: true },
     fileSize: { type: Number, required: true },
     mimeType: { type: String, default: 'application/pdf' },
-    authors: [{ type: String }],
-    isbn: { type: String, default: '' },
-    sourceUrl: { type: String, default: '' },
-    coverUrl: { type: String, default: '' },
-    isLockedTextbook: { type: Boolean, default: false },
-    chapters: [
-      {
-        title: String,
-        pageStart: { type: Number, default: 1 },
-      },
-    ],
-    chunks: [
-      {
-        pageNumber: { type: Number, default: 1 },
-        chapter: { type: String, default: '' },
-        text: { type: String, default: '' },
-      },
-    ],
-    figures: [
-      {
-        figureId: String,
-        title: String,
-        caption: String,
-        pageNumber: { type: Number, default: 1 },
-        imageUrl: String,
-        keywords: [{ type: String }],
-        sourceType: { type: String, enum: ['pdf-extracted', 'diagram-generated'], default: 'pdf-extracted' },
-      },
-    ],
     extractedText: { type: String, default: '' },
     extractedTopics: [{ type: String }],
     importantTopics: [

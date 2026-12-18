@@ -1,6 +1,5 @@
 require('dotenv').config();
 const express = require('express');
-const path = require('path');
 const cors = require('cors');
 const { connectDB, getDbMode } = require('./config/db');
 const { isGeminiConfigured, getGeminiModel } = require('./config/gemini');
@@ -45,7 +44,6 @@ app.use(
   })
 );
 app.use(express.json({ limit: '5mb' }));
-app.use('/uploads', express.static(path.join(__dirname, '..', 'uploads')));
 
 app.get('/', (req, res) => {
   res.json({

@@ -321,8 +321,6 @@ async function generateStudentFriendlyExplanation({
   subtopicTitle,
   textbookTitle,
   language = 'English',
-  textbookContext = '',
-  lockedTextbooks = [],
 }) {
   const validLang = ['English', 'Telugu', 'Hindi'].includes(language) ? language : 'English';
   const effectiveBook = String(textbookTitle || 'Standard Curriculum / General Syllabus Mode').trim();
@@ -339,17 +337,10 @@ async function generateStudentFriendlyExplanation({
   let payload = null;
   let source = 'fallback';
 
-  const strictRule =
-    lockedTextbooks.length > 0
-      ? `STRICT TEXTBOOK MODE: Ground your explanation ONLY in the provided excerpts from the locked textbooks (${lockedTextbooks.map((b) => b.title).join(', ')}).`
-      : '';
-
   if (client) {
     try {
       const prompt = `You are MindForge AI's Academic Textbook & Concept Tutor.
 Explain the sub-topic "${subtopicTitle}" (under "${topic.title}" in "${syllabus.subjectName}") in the EXACT academic style, formal definitions, notation, and structure of "${effectiveBook}".
-${strictRule}
-${textbookContext ? `Approved Textbook Excerpts:\n${textbookContext.slice(0, 3000)}` : ''}
 Respond ENTIRELY in ${validLang} (keep standard technical terms/symbols in English where standard in textbooks).
 
 Return ONLY valid JSON with these exact fields:
