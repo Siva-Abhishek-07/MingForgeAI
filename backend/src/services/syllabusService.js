@@ -409,7 +409,7 @@ async function generateStudentFriendlyExplanation({
 }) {
   const validLang = ['English', 'Telugu', 'Hindi'].includes(language) ? language : 'English';
   const effectiveBook = String(textbookTitle || 'Standard Curriculum / General Syllabus Mode').trim();
-  const cacheKey = makeCacheKey(syllabus._id, topic.id, subtopicTitle, effectiveBook, validLang, 'v3-real-diagrams-notes');
+  const cacheKey = makeCacheKey(syllabus._id, topic.id, subtopicTitle, effectiveBook, validLang, 'v4-textbook-only');
 
   // Gather or reuse online textbook metadata (Google Books, Open Library, GitHub) without requiring PDF upload
   const bookRecord = (syllabus.textbooks || []).find(
@@ -444,14 +444,15 @@ async function generateStudentFriendlyExplanation({
         ? `\nOnline Textbook Reference (${onlineSource.fetchedFrom}):\n${onlineSource.summary}${onlineSource.topics?.length ? `\nBook Topics: ${onlineSource.topics.join(', ')}` : ''}`
         : '';
 
-      const prompt = `You are MindForge AI's Academic Textbook & Concept Tutor.
-Explain the sub-topic "${subtopicTitle}" (under "${topic.title}" in "${syllabus.subjectName}") in the EXACT academic style, formal definitions, notation, and structure of "${effectiveBook}".${onlineContextBlock}
-Respond ENTIRELY in ${validLang} (keep standard technical terms, formulas, and diagram labels in English if standard in textbooks).
+      const prompt = `You are MindForge AI's Academic Textbook Tutor.
+Explain the sub-topic "${subtopicTitle}" (under "${topic.title}" in "${syllabus.subjectName}") using ONLY the terminology, formal definitions, notation, examples, and structure of the selected textbook: "${effectiveBook}".${onlineContextBlock}
+Respond ENTIRELY in ${validLang} (keep standard technical terms, formulas, and diagram labels in English if standard in "${effectiveBook}").
 
-IMPORTANT RULES:
-1. "diagram": ONLY set "hasDiagram": true if "${subtopicTitle}" genuinely has a standard textbook diagram (architecture, tree/graph, schema/table, state/process, or timeline). If it does NOT normally have a diagram (e.g. pure definitions or numeric/algebraic worked examples), set "hasDiagram": false with empty "nodes": [] and "edges": [].
-   When "hasDiagram": true, provide 3-6 topic-specific "nodes" and directed "edges" that accurately represent THAT specific concept's textbook diagram.
-2. "handwrittenNotes.bullets": Must be DIFFERENT from "textbookExplanation". Write 8 to 12 short, high-yield exam notebook bullet points (key definitions, formulas, rules, comparisons, mnemonics, and edge cases).
+STRICT TEXTBOOK-ONLY RULES:
+1. SOURCE RESTRICTION: Base every definition, formula, example, and diagram strictly on "${effectiveBook}". Do NOT introduce unrelated external frameworks, alternate notation from other textbooks, or outside blog concepts.
+2. "diagram": ONLY set "hasDiagram": true if "${subtopicTitle}" has a standard diagram in "${effectiveBook}" (architecture, tree/graph, schema/table, state/process, or timeline). If it does NOT have a diagram in "${effectiveBook}", set "hasDiagram": false with empty "nodes": [] and "edges": [].
+   When "hasDiagram": true, provide 3-6 topic-specific "nodes" and directed "edges" that match "${effectiveBook}"'s diagram.
+3. "handwrittenNotes.bullets": Must be DIFFERENT from "textbookExplanation". Write 8 to 12 short, high-yield exam notebook bullet points (definitions, formulas, rules, comparisons, mnemonics, and edge cases) strictly from "${effectiveBook}".
 
 Return ONLY valid JSON:
 {
@@ -854,7 +855,7 @@ async function getOrGenerateShortNotes({
   const selectedTextbooks = String(
     textbookTitle || syllabus.selectedTextbookTitle || 'Standard Curriculum / General Syllabus Mode'
   ).trim();
-  const cacheKey = makeCacheKey(syllabus._id, topic.id, subtopicTitle, selectedTextbooks, validLang, 'short-notes-v1');
+  const cacheKey = makeCacheKey(syllabus._id, topic.id, subtopicTitle, selectedTextbooks, validLang, 'short-notes-v2-textbook-only');
 
   const cached = (syllabus.shortNotesCache || []).find((c) => c.cacheKey === cacheKey);
   if (cached && cached.source === 'gemini') {
