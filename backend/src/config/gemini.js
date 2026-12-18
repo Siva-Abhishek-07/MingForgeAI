@@ -41,6 +41,12 @@ async function generateWithTimeout({ contents, config, timeoutMs = 12000 }) {
   try {
     return await runCall(primaryModel);
   } catch (err) {
+    const isRateLimit = /429|quota|resource_exhausted|rate/i.test(err?.message || '');
+    if (isRateLimit) {
+      console.warn(`Gemini rate-limited on "${primaryModel}", retrying with gemini-2.5-flash-lite after 1.2s...`);
+      await new Promise((r) => setTimeout(r, 1200));
+      return await runCall('gemini-2.5-flash-lite');
+    }
     if (primaryModel !== 'gemini-2.5-flash') {
       console.warn(`Primary model "${primaryModel}" failed (${err.message}), retrying gemini-2.5-flash`);
       return await runCall('gemini-2.5-flash');
