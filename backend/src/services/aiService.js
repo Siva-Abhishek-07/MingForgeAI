@@ -324,7 +324,8 @@ async function answerAssistantQuestion({ question, topic = '', language = 'Engli
   if (client) {
     try {
       const prompt = `You are MindForge AI's helpful Study Assistant. Answer the student's question directly, accurately, and concisely in ${language}.
-${topic ? `Optional subject/topic context: ${topic}` : ''}
+Always prioritize answering the student's actual question directly, even if it is unrelated to the optional topic label below.
+${topic ? `Optional topic label (use only if relevant to the question): ${topic}` : ''}
 ${hasMaterial ? `Uploaded study material excerpt (use only if relevant to the question):\n${materialContext.slice(0, 2500)}` : ''}
 
 Student's question: ${question}
