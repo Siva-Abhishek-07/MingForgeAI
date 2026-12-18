@@ -304,6 +304,22 @@ export function VideoOverviewPlayer({
     }
   }
 
+  function pickNaturalVoice(voices: SpeechSynthesisVoice[], targetLang: string) {
+    const langMatches = voices.filter((v) => v.lang.toLowerCase().startsWith(targetLang));
+    const pool = langMatches.length > 0 ? langMatches : voices;
+
+    const scoreVoice = (v: SpeechSynthesisVoice) => {
+      const n = v.name.toLowerCase();
+      if (n.includes('natural') || n.includes('online')) return 100;
+      if (n.includes('google')) return 85;
+      if (/aria|jenny|guy|neerja|prabhat|samantha|daniel|rishi|zira/.test(n)) return 65;
+      if (!v.localService) return 50;
+      return 10;
+    };
+
+    return [...pool].sort((a, b) => scoreVoice(b) - scoreVoice(a))[0];
+  }
+
   function speakScene(scene: VideoScene | undefined) {
     if (!narrationOn || !scene) return;
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
@@ -315,19 +331,17 @@ export function VideoOverviewPlayer({
       synth.cancel();
       synth.resume();
 
-      const text = scene.narration || scene.captions || scene.sceneTitle;
-      const utter = new SpeechSynthesisUtterance(text);
+      const rawText = scene.narration || scene.captions || scene.sceneTitle;
+      const cleanText = rawText.replace(/[*_`#]/g, '').replace(/\s+/g, ' ').trim();
+
+      const utter = new SpeechSynthesisUtterance(cleanText);
       utterRef.current = utter; // Prevent Chrome GC from cutting off speech
       utter.volume = 1;
-      utter.pitch = 1;
-      utter.rate = speed;
+      utter.pitch = 1.04;
+      utter.rate = Math.max(0.5, Math.min(2, speed * 0.96));
 
       const targetLang = video.language === 'Hindi' ? 'hi' : video.language === 'Telugu' ? 'te' : 'en';
-      const voices = synth.getVoices();
-      const matched =
-        voices.find((v) => v.lang.toLowerCase().startsWith(targetLang)) ||
-        voices.find((v) => v.lang.toLowerCase().startsWith('en')) ||
-        voices[0];
+      const matched = pickNaturalVoice(synth.getVoices(), targetLang);
       if (matched) utter.voice = matched;
 
       utter.onstart = () => {
