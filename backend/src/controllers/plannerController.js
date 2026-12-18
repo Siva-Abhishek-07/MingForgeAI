@@ -1,11 +1,16 @@
 const StudyPlan = require('../models/StudyPlan');
-const { generateOrAdaptStudyPlan } = require('../services/plannerService');
+const { generateOrAdaptStudyPlan, reschedulePlanTask } = require('../services/plannerService');
 const { recordStudyActivity, extractTimezoneOffset } = require('../services/streakService');
 
 async function generatePlan(req, res, next) {
   try {
     const reason = req.body?.reason || 'Manually regenerated personalized adaptive schedule';
-    const plan = await generateOrAdaptStudyPlan(req.user._id, reason);
+    const options = {
+      availableHoursPerDay: req.body?.availableHoursPerDay,
+      focusSubjectName: req.body?.focusSubjectName,
+      startFromTomorrow: req.body?.startFromTomorrow,
+    };
+    const plan = await generateOrAdaptStudyPlan(req.user._id, reason, options);
     res.json({ plan });
   } catch (err) {
     next(err);
@@ -46,8 +51,21 @@ async function toggleTask(req, res, next) {
   }
 }
 
+async function rescheduleTask(req, res, next) {
+  try {
+    const result = await reschedulePlanTask(req.user._id, req.params.id, req.body?.shiftDays);
+    if (result.error) {
+      return res.status(result.status || 400).json({ error: result.error });
+    }
+    res.json({ plan: result.plan, updatedTask: result.updatedTask });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   generatePlan,
   getPlan,
   toggleTask,
+  rescheduleTask,
 };

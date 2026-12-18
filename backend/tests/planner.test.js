@@ -1,5 +1,5 @@
 const assert = require('assert');
-const { calculateTopicPriority } = require('../src/services/plannerService');
+const { calculateTopicPriority, getExamUrgencyMultiplier } = require('../src/services/plannerService');
 
 // 1. Weak prerequisite with dependents should outrank mastered topic
 const weakPrereq = calculateTopicPriority({
@@ -31,4 +31,13 @@ const longTask = calculateTopicPriority({
 });
 assert.ok(shortTask > longTask, 'Shorter task should have higher priority');
 
-console.log('ALL 2 PLANNER TESTS PASSED');
+// 3. Exam urgency multiplier boosts priority as exam date approaches
+const now = new Date('2026-12-18T00:00:00Z');
+const urgent = getExamUrgencyMultiplier('2026-12-20T00:00:00Z', now);
+const soon = getExamUrgencyMultiplier('2026-12-24T00:00:00Z', now);
+const distant = getExamUrgencyMultiplier('2027-01-20T00:00:00Z', now);
+assert.strictEqual(urgent.multiplier, 1.8);
+assert.strictEqual(soon.multiplier, 1.45);
+assert.strictEqual(distant.multiplier, 1.0);
+
+console.log('ALL 3 PLANNER TESTS PASSED');
