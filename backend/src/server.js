@@ -42,10 +42,18 @@ app.use(
 );
 app.use(express.json({ limit: '5mb' }));
 
-app.get(['/', '/api'], (req, res) => {
+app.get('/', (req, res) => {
   res.json({
     status: 'ok',
     service: 'MindForge AI Backend',
+    health: '/api/health',
+  });
+});
+
+app.get('/api', (req, res) => {
+  res.json({
+    status: 'ok',
+    service: 'MindForge AI API',
     health: '/api/health',
   });
 });
