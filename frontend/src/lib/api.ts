@@ -1,5 +1,18 @@
+const PROD_API_URL = 'https://mingforgeai.onrender.com/api';
+
 function normalizeApiBase(raw?: string): string {
-  const base = (raw || 'http://localhost:5000/api').trim().replace(/\/+$/, '');
+  const fallback =
+    typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1'
+      ? PROD_API_URL
+      : 'http://localhost:5000/api';
+  const candidate = (raw || '').trim();
+  const isLocalCandidate = /localhost|127\.0\.0\.1/i.test(candidate);
+  const useProd =
+    typeof window !== 'undefined' &&
+    window.location.hostname !== 'localhost' &&
+    window.location.hostname !== '127.0.0.1' &&
+    (!candidate || isLocalCandidate);
+  const base = (useProd ? PROD_API_URL : candidate || fallback).replace(/\/+$/, '');
   return base.endsWith('/api') ? base : `${base}/api`;
 }
 
