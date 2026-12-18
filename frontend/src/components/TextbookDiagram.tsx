@@ -16,9 +16,11 @@ export interface DiagramEdge {
 }
 
 export interface TextbookDiagramData {
+  hasDiagram?: boolean;
   title?: string;
   caption?: string;
   type?: string;
+  svgMarkup?: string;
   nodes?: DiagramNode[];
   edges?: DiagramEdge[];
 }
@@ -31,9 +33,78 @@ export function TextbookDiagram({
   mode?: 'textbook' | 'handwritten';
 }) {
   const svgRef = useRef<SVGSVGElement>(null);
+  const hasSvg = Boolean(diagram?.svgMarkup && diagram.svgMarkup.includes('<svg'));
   const nodes = (diagram?.nodes || []).slice(0, 6);
   const edges = diagram?.edges || [];
-  if (nodes.length === 0) return null;
+
+  if (diagram?.hasDiagram === false || (!hasSvg && nodes.length === 0)) {
+    return null;
+  }
+
+  function handleDownloadSvg() {
+    const raw = hasSvg
+      ? diagram.svgMarkup!
+      : svgRef.current
+      ? new XMLSerializer().serializeToString(svgRef.current)
+      : '';
+    if (!raw) return;
+    const blob = new Blob([raw], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${(diagram.title || 'diagram').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.svg`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  const isHand = mode === 'handwritten';
+
+  if (hasSvg) {
+    const dataUri = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(diagram.svgMarkup!)}`;
+    return (
+      <div
+        className={`rounded-xl border p-4 space-y-3 ${
+          isHand
+            ? 'border-amber-500/30 bg-amber-500/5'
+            : 'border-slate-700/80 bg-slate-950/60'
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div
+            className={
+              isHand
+                ? 'font-handwriting text-lg font-bold text-amber-300'
+                : 'text-xs font-bold text-sky-300 uppercase tracking-wide'
+            }
+          >
+            {diagram.title || 'Textbook Diagram'}
+          </div>
+          <button
+            type="button"
+            onClick={handleDownloadSvg}
+            className="text-[11px] px-2.5 py-1 rounded-lg border border-slate-700 text-slate-300 hover:border-orange-500/50 flex items-center gap-1"
+          >
+            <Download className="w-3 h-3" />
+            Download SVG
+          </button>
+        </div>
+
+        <div className="overflow-x-auto rounded-lg bg-slate-950/80 p-2">
+          <img
+            src={dataUri}
+            alt={diagram.title || 'Textbook diagram'}
+            className="w-full max-w-[660px] h-auto mx-auto rounded"
+          />
+        </div>
+
+        {diagram.caption && (
+          <p className={isHand ? 'font-handwriting text-base text-amber-200/90' : 'text-xs text-slate-400 italic'}>
+            {diagram.caption}
+          </p>
+        )}
+      </div>
+    );
+  }
 
   const cols = nodes.length <= 3 ? nodes.length : 3;
   const rows = Math.ceil(nodes.length / cols);
@@ -56,20 +127,6 @@ export function TextbookDiagram({
       y: padY + r * (boxH + gapY),
     });
   });
-
-  function handleDownloadSvg() {
-    if (!svgRef.current) return;
-    const xml = new XMLSerializer().serializeToString(svgRef.current);
-    const blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${(diagram.title || 'diagram').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.svg`;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
-
-  const isHand = mode === 'handwritten';
 
   return (
     <div

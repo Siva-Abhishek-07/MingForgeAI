@@ -660,7 +660,7 @@ export default function SyllabusExplorerPage() {
                   </div>
                 )}
 
-                {explanation.diagram?.nodes?.length > 0 && (
+                {explanation.diagram?.hasDiagram && (
                   <TextbookDiagram diagram={explanation.diagram} mode="textbook" />
                 )}
 
@@ -686,7 +686,7 @@ export default function SyllabusExplorerPage() {
                           <li key={i}>✎ {b}</li>
                         ))}
                       </ul>
-                      {explanation.diagram?.nodes?.length > 0 && (
+                      {explanation.diagram?.hasDiagram && (
                         <TextbookDiagram diagram={explanation.diagram} mode="handwritten" />
                       )}
                     </div>

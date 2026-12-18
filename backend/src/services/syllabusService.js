@@ -406,6 +406,17 @@ async function fetchOnlineTextbookContext(bookTitle, author = '', subjectName = 
   }
 }
 
+function sanitizeSvgMarkup(rawSvg) {
+  if (!rawSvg || typeof rawSvg !== 'string') return '';
+  const match = rawSvg.match(/<svg[\s\S]*<\/svg>/i);
+  if (!match) return '';
+  return match[0]
+    .replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*(['"])[\s\S]*?\1/gi, '')
+    .replace(/javascript:/gi, '');
+}
+
 async function generateStudentFriendlyExplanation({
   syllabus,
   topic,
@@ -415,7 +426,7 @@ async function generateStudentFriendlyExplanation({
 }) {
   const validLang = ['English', 'Telugu', 'Hindi'].includes(language) ? language : 'English';
   const effectiveBook = String(textbookTitle || 'Standard Curriculum / General Syllabus Mode').trim();
-  const cacheKey = makeCacheKey(syllabus._id, topic.id, subtopicTitle, effectiveBook, validLang, 'v2-textbook-diagram');
+  const cacheKey = makeCacheKey(syllabus._id, topic.id, subtopicTitle, effectiveBook, validLang, 'v3-real-diagrams-notes');
 
   // Gather or reuse online textbook metadata (Google Books, Open Library, GitHub) without requiring PDF upload
   const bookRecord = (syllabus.textbooks || []).find(
@@ -431,7 +442,7 @@ async function generateStudentFriendlyExplanation({
   }
 
   const cached = (syllabus.explanationCache || []).find((c) => c.cacheKey === cacheKey);
-  if (cached && cached.textbookExplanation && cached.diagram?.nodes?.length) {
+  if (cached && cached.source === 'gemini' && cached.textbookExplanation) {
     cached.hitCount = (cached.hitCount || 1) + 1;
     await syllabus.save();
     return { explanation: cached, cached: true, onlineSource };
@@ -449,53 +460,53 @@ async function generateStudentFriendlyExplanation({
 
       const prompt = `You are MindForge AI's Academic Textbook & Concept Tutor.
 Explain the sub-topic "${subtopicTitle}" (under "${topic.title}" in "${syllabus.subjectName}") in the EXACT academic style, formal definitions, notation, and structure of "${effectiveBook}".${onlineContextBlock}
-Respond ENTIRELY in ${validLang} (keep standard technical terms/symbols in English where standard in textbooks).
+Respond ENTIRELY in ${validLang} (keep standard technical terms, formulas, and diagram labels in English if standard in textbooks).
 
-Return ONLY valid JSON with these exact fields:
+IMPORTANT RULES:
+1. "diagram": ONLY include a diagram if "${subtopicTitle}" genuinely has a standard textbook diagram, architecture, tree/graph, schema/table, or state/process figure. If this topic does NOT normally have a diagram (e.g. pure definitions or numeric/algebraic worked examples), set "hasDiagram": false and "svgMarkup": "".
+   When "hasDiagram": true, generate a clean, topic-specific textbook SVG in "svgMarkup" (viewBox="0 0 640 280", background "#0f172a", stroke "#38bdf8" or "#fb923c", readable white/light text, representing the ACTUAL concept—such as an AVL tree, ER diagram, normalization table decomposition, 2PL lock timeline, etc., NEVER a generic 3-box template).
+2. "handwrittenNotes.bullets": Must be DIFFERENT from "textbookExplanation". Write 8 to 12 short, high-yield exam notebook bullet points (key definitions, formulas, rules, comparisons, mnemonics, and edge cases).
+
+Return ONLY valid JSON:
 {
   "headline": "One concise summary sentence",
-  "textbookExplanation": "Formal textbook-style explanation matching ${effectiveBook} (formal definition, theorem/algorithm/architecture steps, properties, and notation in 2-4 structured paragraphs)",
-  "intuition": "A relatable real-world analogy a student can picture immediately",
-  "coreExplanation": "Clear, student-friendly breakdown in simple everyday language",
-  "keyPoints": ["3 to 5 concise bullet takeaways"],
-  "formulaOrExample": "Concrete worked textbook example, step-by-step trace, or formula breakdown",
-  "commonMistake": "One typical exam trap students fall into and how to avoid it",
-  "examTip": "How this sub-topic appears in university/competitive exams",
+  "textbookExplanation": "Formal textbook-style explanation matching ${effectiveBook} (definitions, properties, steps, and notation in 2-3 paragraphs)",
+  "intuition": "Relatable real-world analogy",
+  "coreExplanation": "Simple student-friendly explanation",
+  "keyPoints": ["3 to 5 core takeaways"],
+  "formulaOrExample": "Concrete worked example or formula breakdown",
+  "commonMistake": "One typical exam trap and how to avoid it",
+  "examTip": "How this appears in exams",
   "diagram": {
-    "title": "Figure title (e.g. Fig 1.1: ...)",
-    "caption": "1-sentence textbook figure caption explaining what the diagram illustrates",
-    "type": "flowchart",
-    "nodes": [
-      { "id": "n1", "label": "Short node label (2-5 words)", "sublabel": "Optional detail/formula" }
-    ],
-    "edges": [
-      { "from": "n1", "to": "n2", "label": "Optional arrow label" }
-    ]
+    "hasDiagram": true,
+    "title": "Figure title (e.g. Fig: ...)",
+    "caption": "1-sentence caption",
+    "type": "architecture | tree | table | timeline | flowchart",
+    "svgMarkup": "<svg viewBox='0 0 640 280' xmlns='http://www.w3.org/2000/svg'>...</svg>"
   },
   "handwrittenNotes": {
     "title": "Short notebook heading",
-    "marginNote": "Quick side-margin memory cue or formula",
-    "bullets": ["4 to 6 short handwritten-style study notes with arrows (->) or key mnemonics"],
-    "diagramSketchNote": "Short 1-line handwritten note pointing out the key part of the diagram"
+    "marginNote": "Quick side-margin cue",
+    "bullets": ["8 to 12 crisp, high-yield exam bullet points"],
+    "diagramSketchNote": "1-line annotation if hasDiagram is true, else empty string"
   },
   "quickCheckQuestion": {
     "question": "1 short self-check question",
     "answer": "Correct answer",
     "reason": "1-2 sentence explanation"
   }
-}
-Make sure diagram.nodes has 3 to 6 nodes and diagram.edges connects them logically.`;
+}`;
 
       const response = await generateWithTimeout({
         contents: prompt,
         config: { responseMimeType: 'application/json' },
-        timeoutMs: 22000,
+        timeoutMs: 35000,
       });
 
       const parsed = safeParseJson(response.text);
       if (parsed && parsed.headline && (parsed.textbookExplanation || parsed.coreExplanation)) {
-        const rawNodes = Array.isArray(parsed.diagram?.nodes) ? parsed.diagram.nodes.slice(0, 6) : [];
-        const rawEdges = Array.isArray(parsed.diagram?.edges) ? parsed.diagram.edges.slice(0, 8) : [];
+        const hasDiagram = Boolean(parsed.diagram?.hasDiagram);
+        const cleanSvg = hasDiagram ? sanitizeSvgMarkup(parsed.diagram?.svgMarkup || '') : '';
         payload = {
           headline: String(parsed.headline),
           textbookExplanation: String(parsed.textbookExplanation || parsed.coreExplanation || ''),
@@ -506,42 +517,21 @@ Make sure diagram.nodes has 3 to 6 nodes and diagram.edges connects them logical
           commonMistake: String(parsed.commonMistake || ''),
           examTip: String(parsed.examTip || ''),
           diagram: {
-            title: String(parsed.diagram?.title || `Figure: ${subtopicTitle}`),
-            caption: String(parsed.diagram?.caption || `Visual flow of ${subtopicTitle} as presented in ${effectiveBook}.`),
+            hasDiagram: Boolean(hasDiagram && cleanSvg),
+            title: String(parsed.diagram?.title || ''),
+            caption: String(parsed.diagram?.caption || ''),
             type: String(parsed.diagram?.type || 'flowchart'),
-            nodes:
-              rawNodes.length >= 2
-                ? rawNodes.map((n, i) => ({
-                    id: String(n.id || `n${i + 1}`),
-                    label: String(n.label || `Step ${i + 1}`).slice(0, 42),
-                    sublabel: String(n.sublabel || '').slice(0, 48),
-                  }))
-                : [
-                    { id: 'n1', label: 'Input / Precondition', sublabel: topic.title },
-                    { id: 'n2', label: subtopicTitle.slice(0, 32), sublabel: 'Core Mechanism' },
-                    { id: 'n3', label: 'Result / Invariant', sublabel: 'Verified Output' },
-                  ],
-            edges:
-              rawEdges.length >= 1
-                ? rawEdges.map((e) => ({
-                    from: String(e.from || 'n1'),
-                    to: String(e.to || 'n2'),
-                    label: String(e.label || '').slice(0, 28),
-                  }))
-                : [
-                    { from: 'n1', to: 'n2', label: 'applies' },
-                    { from: 'n2', to: 'n3', label: 'produces' },
-                  ],
+            svgMarkup: cleanSvg,
+            nodes: [],
+            edges: [],
           },
           handwrittenNotes: {
             title: String(parsed.handwrittenNotes?.title || `${subtopicTitle} — Quick Notes`),
-            marginNote: String(parsed.handwrittenNotes?.marginNote || `Remember: check edge cases!`),
+            marginNote: String(parsed.handwrittenNotes?.marginNote || 'Revise key rules before exam!'),
             bullets: Array.isArray(parsed.handwrittenNotes?.bullets)
-              ? parsed.handwrittenNotes.bullets.slice(0, 6).map(String)
-              : [`${subtopicTitle} -> core building block of ${topic.title}`],
-            diagramSketchNote: String(
-              parsed.handwrittenNotes?.diagramSketchNote || `Follow arrows left-to-right for exam trace.`
-            ),
+              ? parsed.handwrittenNotes.bullets.slice(0, 12).map(String)
+              : [],
+            diagramSketchNote: hasDiagram && cleanSvg ? String(parsed.handwrittenNotes?.diagramSketchNote || '') : '',
           },
           quickCheckQuestion: {
             question: String(parsed.quickCheckQuestion?.question || ''),
@@ -558,47 +548,44 @@ Make sure diagram.nodes has 3 to 6 nodes and diagram.edges connects them logical
 
   if (!payload) {
     payload = {
-      headline: `${subtopicTitle} is a foundational concept within ${topic.title}.`,
-      textbookExplanation: `In ${effectiveBook}, ${subtopicTitle} is formally introduced under ${topic.title} by defining its structure, invariant rules, and operational steps.\n\n1. Formal Definition: ${subtopicTitle} establishes a deterministic mechanism within ${syllabus.subjectName}.\n2. Operational Steps: Inputs are validated against prerequisites, transformed via the core rule, and verified against boundary conditions.`,
-      intuition: `Think of ${subtopicTitle} like organizing steps in a clear recipe so each part works reliably under ${syllabus.subjectName}.`,
-      coreExplanation: `AI live explanation is temporarily unavailable (rate limit or offline mode). Review "${subtopicTitle}" in ${effectiveBook} focusing on definitions, core workflow, and boundary conditions.`,
+      headline: `${subtopicTitle} is a key concept within ${topic.title}.`,
+      textbookExplanation: `In ${effectiveBook}, ${subtopicTitle} is covered under ${topic.title}. Live AI generation timed out or is temporarily rate-limited—click a language tab or refresh to retry for the full textbook explanation.`,
+      intuition: `Connect ${subtopicTitle} back to the core problem ${topic.title} solves in ${syllabus.subjectName}.`,
+      coreExplanation: `AI explanation is temporarily unavailable right now. Please retry in a few seconds for the complete ${validLang} breakdown.`,
       keyPoints: [
-        `Core definition and purpose of ${subtopicTitle}`,
-        `How ${subtopicTitle} connects to ${topic.title}`,
-        `Standard problem-solving pattern in ${effectiveBook}`,
+        `Definition & role of ${subtopicTitle}`,
+        `Key rules and conditions in ${topic.title}`,
+        `Worked examples from ${effectiveBook}`,
       ],
-      formulaOrExample: `Walk through one standard textbook example from ${effectiveBook} step by step.`,
-      commonMistake: `Skipping prerequisites or confusing ${subtopicTitle} with neighboring topics in ${topic.title}.`,
-      examTip: `Expect a short definition, diagram/trace, or direct application question from ${subtopicTitle}.`,
+      formulaOrExample: `Review one worked example of ${subtopicTitle} in ${effectiveBook}.`,
+      commonMistake: `Skipping boundary conditions or mixing up ${subtopicTitle} with related concepts.`,
+      examTip: `Expect conceptual definitions, comparisons, or short problem-solving questions.`,
       diagram: {
-        title: `Fig: ${subtopicTitle} Flow`,
-        caption: `Conceptual workflow of ${subtopicTitle} in ${topic.title}.`,
+        hasDiagram: false,
+        title: '',
+        caption: '',
         type: 'flowchart',
-        nodes: [
-          { id: 'n1', label: 'Prerequisite Input', sublabel: topic.title.slice(0, 32) },
-          { id: 'n2', label: subtopicTitle.slice(0, 32), sublabel: 'Core Rule / Step' },
-          { id: 'n3', label: 'Final Output', sublabel: 'Exam Verification' },
-        ],
-        edges: [
-          { from: 'n1', to: 'n2', label: 'feeds into' },
-          { from: 'n2', to: 'n3', label: 'yields' },
-        ],
+        svgMarkup: '',
+        nodes: [],
+        edges: [],
       },
       handwrittenNotes: {
-        title: `${subtopicTitle} (Notebook Summary)`,
-        marginNote: `IMP! Draw the 3-step flow in exam`,
+        title: `${subtopicTitle} — Key Points`,
+        marginNote: `IMP! Revise rules & edge cases`,
         bullets: [
-          `Def: ${subtopicTitle} = key part of ${topic.title}`,
-          `Step 1 -> Check input / base condition first`,
-          `Step 2 -> Apply main rule from ${effectiveBook}`,
-          `Trap! Don't mix up edge cases`,
+          `Core Idea: ${subtopicTitle} (under ${topic.title})`,
+          `Check prerequisites before applying the rule`,
+          `Memorize standard definitions & notation from ${effectiveBook}`,
+          `Watch out for edge cases & exceptions in exam problems`,
+          `Practice at least 2 worked examples step by step`,
+          `Compare with neighboring concepts to avoid confusion`,
         ],
-        diagramSketchNote: `Sketch these 3 boxes in your answer sheet for full marks!`,
+        diagramSketchNote: '',
       },
       quickCheckQuestion: {
-        question: `What is the main role of ${subtopicTitle} inside ${topic.title}?`,
-        answer: `It provides a structured rule/mechanism for solving ${topic.title} problems accurately.`,
-        reason: `Connecting the definition to its role helps prevent rote memorization mistakes.`,
+        question: `What is the primary purpose of ${subtopicTitle} in ${topic.title}?`,
+        answer: `It solves a specific sub-problem within ${topic.title} using structured rules.`,
+        reason: `Understanding the purpose helps avoid rote memorization mistakes.`,
       },
     };
   }
@@ -614,8 +601,12 @@ Make sure diagram.nodes has 3 to 6 nodes and diagram.edges connects them logical
     hitCount: 1,
   };
 
-  syllabus.explanationCache.push(entry);
-  await syllabus.save();
+  // Only persist genuine Gemini responses in cache so transient timeouts/rate-limits can recover cleanly
+  if (source === 'gemini') {
+    syllabus.explanationCache = (syllabus.explanationCache || []).filter((c) => c.cacheKey !== cacheKey);
+    syllabus.explanationCache.push(entry);
+    await syllabus.save();
+  }
 
   return { explanation: entry, cached: false, onlineSource };
 }

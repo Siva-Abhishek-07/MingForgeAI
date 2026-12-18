@@ -407,7 +407,7 @@ export default function SubtopicActionHubPage() {
                     <p className="text-sm text-slate-200 whitespace-pre-line leading-relaxed">
                       {explanation.textbookExplanation || explanation.coreExplanation}
                     </p>
-                    {explanation.diagram?.nodes?.length > 0 && (
+                    {explanation.diagram?.hasDiagram && (
                       <TextbookDiagram diagram={explanation.diagram} mode="textbook" />
                     )}
                     {explanation.formulaOrExample && (
@@ -447,7 +447,7 @@ export default function SubtopicActionHubPage() {
                           )
                         )}
                       </ul>
-                      {explanation.diagram?.nodes?.length > 0 && (
+                      {explanation.diagram?.hasDiagram && (
                         <div className="pt-2 space-y-2">
                           <TextbookDiagram diagram={explanation.diagram} mode="handwritten" />
                           {explanation.handwrittenNotes?.diagramSketchNote && (

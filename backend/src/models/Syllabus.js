@@ -70,9 +70,11 @@ const explanationCacheSchema = new mongoose.Schema(
     commonMistake: { type: String, default: '' },
     examTip: { type: String, default: '' },
     diagram: {
+      hasDiagram: { type: Boolean, default: false },
       title: { type: String, default: '' },
       caption: { type: String, default: '' },
       type: { type: String, default: 'flowchart' },
+      svgMarkup: { type: String, default: '' },
       nodes: [
         {
           id: { type: String },
