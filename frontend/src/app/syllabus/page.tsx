@@ -20,9 +20,11 @@ import {
   GraduationCap,
   ChevronRight,
   Globe,
+  PenTool,
 } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { LoadingCard, ErrorBanner } from '@/components/StatusStates';
+import { TextbookDiagram } from '@/components/TextbookDiagram';
 import { apiFetch } from '@/lib/api';
 
 type Language = 'English' | 'Telugu' | 'Hindi';
@@ -621,6 +623,51 @@ export default function SyllabusExplorerPage() {
                     {explanationCached ? 'Loaded from Cache' : 'Freshly Generated'}
                   </span>
                 </div>
+
+                {explanation.textbookExplanation && (
+                  <div className="space-y-2">
+                    <div className="text-xs font-bold text-sky-300 uppercase tracking-wide flex items-center gap-1.5">
+                      <BookMarked className="w-4 h-4" />
+                      Textbook-Style Explanation ({effectiveBookTitle})
+                    </div>
+                    <p className="text-sm text-slate-200 whitespace-pre-line leading-relaxed">
+                      {explanation.textbookExplanation}
+                    </p>
+                  </div>
+                )}
+
+                {explanation.diagram?.nodes?.length > 0 && (
+                  <TextbookDiagram diagram={explanation.diagram} mode="textbook" />
+                )}
+
+                {explanation.handwrittenNotes && (
+                  <div className="rounded-2xl border border-amber-500/30 overflow-hidden">
+                    <div className="px-4 py-2 bg-amber-500/10 border-b border-amber-500/20 flex items-center justify-between">
+                      <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                        <PenTool className="w-3.5 h-3.5" />
+                        Handwritten Notes
+                      </span>
+                      {explanation.handwrittenNotes.marginNote && (
+                        <span className="font-handwriting text-sm text-rose-300 font-semibold">
+                          ★ {explanation.handwrittenNotes.marginNote}
+                        </span>
+                      )}
+                    </div>
+                    <div className="notebook-paper pl-14 pr-5 py-4 space-y-3">
+                      <div className="font-handwriting text-xl font-bold text-orange-300">
+                        {explanation.handwrittenNotes.title}
+                      </div>
+                      <ul className="space-y-1 font-handwriting text-lg text-slate-100">
+                        {(explanation.handwrittenNotes.bullets || []).map((b: string, i: number) => (
+                          <li key={i}>✎ {b}</li>
+                        ))}
+                      </ul>
+                      {explanation.diagram?.nodes?.length > 0 && (
+                        <TextbookDiagram diagram={explanation.diagram} mode="handwritten" />
+                      )}
+                    </div>
+                  </div>
+                )}
 
                 {explanation.intuition && (
                   <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-1">

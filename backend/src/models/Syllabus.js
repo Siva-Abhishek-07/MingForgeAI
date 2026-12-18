@@ -57,10 +57,36 @@ const explanationCacheSchema = new mongoose.Schema(
     headline: { type: String, required: true },
     intuition: { type: String, required: true },
     coreExplanation: { type: String, required: true },
+    textbookExplanation: { type: String, default: '' },
     keyPoints: [{ type: String }],
     formulaOrExample: { type: String, default: '' },
     commonMistake: { type: String, default: '' },
     examTip: { type: String, default: '' },
+    diagram: {
+      title: { type: String, default: '' },
+      caption: { type: String, default: '' },
+      type: { type: String, default: 'flowchart' },
+      nodes: [
+        {
+          id: { type: String },
+          label: { type: String },
+          sublabel: { type: String, default: '' },
+        },
+      ],
+      edges: [
+        {
+          from: { type: String },
+          to: { type: String },
+          label: { type: String, default: '' },
+        },
+      ],
+    },
+    handwrittenNotes: {
+      title: { type: String, default: '' },
+      marginNote: { type: String, default: '' },
+      bullets: [{ type: String }],
+      diagramSketchNote: { type: String, default: '' },
+    },
     quickCheckQuestion: {
       question: { type: String, default: '' },
       answer: { type: String, default: '' },

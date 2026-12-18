@@ -20,15 +20,19 @@ import {
   ChevronLeft,
   ChevronRight,
   Globe,
+  PenTool,
+  BookMarked,
 } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { LoadingCard, ErrorBanner } from '@/components/StatusStates';
 import { MindMapCanvas } from '@/components/MindMapCanvas';
 import { VideoOverviewPlayer } from '@/components/VideoOverviewPlayer';
+import { TextbookDiagram } from '@/components/TextbookDiagram';
 import { apiFetch } from '@/lib/api';
 
 type HubTab = 'explanation' | 'quiz' | 'flashcards' | 'mindmap' | 'animation' | 'planner';
 type Language = 'English' | 'Telugu' | 'Hindi';
+type ExplainView = 'all' | 'textbook' | 'handwritten' | 'student';
 
 const CONFIDENCE_OPTIONS = ['Very Confident', 'Somewhat Confident', 'Not Sure', 'Guessing'];
 
@@ -45,6 +49,7 @@ export default function SubtopicActionHubPage() {
 
   // Explanation state
   const [language, setLanguage] = useState<Language>('English');
+  const [explainView, setExplainView] = useState<ExplainView>('all');
   const [explanation, setExplanation] = useState<any>(null);
   const [loadingExp, setLoadingExp] = useState(false);
   const [showCheckAnswer, setShowCheckAnswer] = useState(false);
@@ -304,98 +309,189 @@ export default function SubtopicActionHubPage() {
         {/* TAB 1: EXPLANATION */}
         {activeTab === 'explanation' && (
           <div className="space-y-4">
-            <div className="flex items-center gap-2">
-              <Globe className="w-4 h-4 text-orange-400" />
-              <span className="text-xs font-semibold text-slate-300">Language:</span>
-              {(['English', 'Telugu', 'Hindi'] as Language[]).map((lang) => (
-                <button
-                  key={lang}
-                  type="button"
-                  onClick={() => {
-                    setLanguage(lang);
-                    loadExplanation(lang);
-                  }}
-                  className={`px-3 py-1 rounded-lg text-xs font-semibold border ${
-                    language === lang
-                      ? 'bg-purple-500/20 border-purple-500/60 text-purple-200'
-                      : 'border-slate-800 text-slate-400'
-                  }`}
-                >
-                  {lang}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Globe className="w-4 h-4 text-orange-400" />
+                <span className="text-xs font-semibold text-slate-300">Language:</span>
+                {(['English', 'Telugu', 'Hindi'] as Language[]).map((lang) => (
+                  <button
+                    key={lang}
+                    type="button"
+                    onClick={() => {
+                      setLanguage(lang);
+                      loadExplanation(lang);
+                    }}
+                    className={`px-3 py-1 rounded-lg text-xs font-semibold border ${
+                      language === lang
+                        ? 'bg-purple-500/20 border-purple-500/60 text-purple-200'
+                        : 'border-slate-800 text-slate-400'
+                    }`}
+                  >
+                    {lang}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                {(
+                  [
+                    { id: 'all', label: 'All Views' },
+                    { id: 'textbook', label: 'Textbook + Diagram' },
+                    { id: 'handwritten', label: 'Handwritten Notes' },
+                    { id: 'student', label: 'Student-Friendly' },
+                  ] as { id: ExplainView; label: string }[]
+                ).map((v) => (
+                  <button
+                    key={v.id}
+                    type="button"
+                    onClick={() => setExplainView(v.id)}
+                    className={`px-2.5 py-1 rounded-lg border font-semibold ${
+                      explainView === v.id
+                        ? 'bg-orange-500/20 border-orange-500/60 text-orange-200'
+                        : 'border-slate-800 text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {v.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             {loadingExp ? (
-              <LoadingCard message={`Generating student-friendly ${language} explanation...`} />
+              <LoadingCard message={`Generating textbook, diagram & handwritten ${language} explanation...`} />
             ) : explanation ? (
-              <div className="glass-card p-6 space-y-5">
-                <div>
-                  <h2 className="text-lg font-extrabold text-slate-100">{explanation.headline}</h2>
-                </div>
-                {explanation.intuition && (
-                  <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-1">
-                    <div className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
-                      <Lightbulb className="w-4 h-4" />
-                      Real-World Intuition
+              <div className="space-y-5">
+                {/* 1. TEXTBOOK + DIAGRAM VIEW */}
+                {(explainView === 'all' || explainView === 'textbook') && (
+                  <div className="glass-card p-6 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-3">
+                      <div className="text-xs font-bold text-sky-300 uppercase tracking-wide flex items-center gap-1.5">
+                        <BookMarked className="w-4 h-4" />
+                        Textbook-Style Explanation ({textbookTitle || 'Selected Textbook'})
+                      </div>
                     </div>
-                    <p className="text-sm text-slate-200">{explanation.intuition}</p>
+                    <p className="text-sm text-slate-200 whitespace-pre-line leading-relaxed">
+                      {explanation.textbookExplanation || explanation.coreExplanation}
+                    </p>
+                    {explanation.diagram?.nodes?.length > 0 && (
+                      <TextbookDiagram diagram={explanation.diagram} mode="textbook" />
+                    )}
+                    {explanation.formulaOrExample && (
+                      <div className="p-4 rounded-xl bg-sky-500/10 border border-sky-500/30 space-y-1">
+                        <div className="text-xs font-bold text-sky-300">Worked Textbook Example / Formula</div>
+                        <p className="text-sm text-slate-200 whitespace-pre-line">{explanation.formulaOrExample}</p>
+                      </div>
+                    )}
                   </div>
                 )}
-                <div className="space-y-1.5">
-                  <div className="text-xs font-bold text-slate-300 uppercase">Step-by-Step Breakdown</div>
-                  <p className="text-sm text-slate-200 whitespace-pre-line leading-relaxed">
-                    {explanation.coreExplanation}
-                  </p>
-                </div>
-                {explanation.keyPoints?.length > 0 && (
-                  <ul className="list-disc pl-5 space-y-1 text-sm text-slate-200">
-                    {explanation.keyPoints.map((pt: string, i: number) => (
-                      <li key={i}>{pt}</li>
-                    ))}
-                  </ul>
-                )}
-                {explanation.formulaOrExample && (
-                  <div className="p-4 rounded-xl bg-sky-500/10 border border-sky-500/30 space-y-1">
-                    <div className="text-xs font-bold text-sky-300">Worked Example / Formula</div>
-                    <p className="text-sm text-slate-200 whitespace-pre-line">{explanation.formulaOrExample}</p>
+
+                {/* 2. HANDWRITTEN NOTEBOOK VIEW */}
+                {(explainView === 'all' || explainView === 'handwritten') && (
+                  <div className="rounded-2xl border border-amber-500/30 overflow-hidden shadow-sm">
+                    <div className="px-5 py-2.5 bg-amber-500/10 border-b border-amber-500/20 flex items-center justify-between">
+                      <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                        <PenTool className="w-4 h-4" />
+                        Handwritten Notebook Explanation
+                      </span>
+                      {explanation.handwrittenNotes?.marginNote && (
+                        <span className="font-handwriting text-sm text-rose-300 font-semibold">
+                          ★ {explanation.handwrittenNotes.marginNote}
+                        </span>
+                      )}
+                    </div>
+                    <div className="notebook-paper pl-14 pr-6 py-5 space-y-4">
+                      <h3 className="font-handwriting text-2xl font-bold text-orange-300 underline decoration-amber-400/60">
+                        {explanation.handwrittenNotes?.title || `${subtopicTitle} — Quick Notes`}
+                      </h3>
+                      <ul className="space-y-1 font-handwriting text-xl text-slate-100">
+                        {(explanation.handwrittenNotes?.bullets || explanation.keyPoints || []).map(
+                          (line: string, i: number) => (
+                            <li key={i} className="flex items-start gap-2">
+                              <span className="text-amber-400">✎</span>
+                              <span>{line}</span>
+                            </li>
+                          )
+                        )}
+                      </ul>
+                      {explanation.diagram?.nodes?.length > 0 && (
+                        <div className="pt-2 space-y-2">
+                          <TextbookDiagram diagram={explanation.diagram} mode="handwritten" />
+                          {explanation.handwrittenNotes?.diagramSketchNote && (
+                            <p className="font-handwriting text-lg text-amber-300">
+                              ↳ Note: {explanation.handwrittenNotes.diagramSketchNote}
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 )}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {explanation.commonMistake && (
-                    <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 space-y-1">
-                      <div className="text-xs font-bold text-rose-300 flex items-center gap-1.5">
-                        <AlertTriangle className="w-4 h-4" />
-                        Common Mistake
-                      </div>
-                      <p className="text-xs text-slate-200">{explanation.commonMistake}</p>
+
+                {/* 3. STUDENT-FRIENDLY VIEW */}
+                {(explainView === 'all' || explainView === 'student') && (
+                  <div className="glass-card p-6 space-y-5">
+                    <div>
+                      <h2 className="text-lg font-extrabold text-slate-100">{explanation.headline}</h2>
                     </div>
-                  )}
-                  {explanation.examTip && (
-                    <div className="p-4 rounded-xl bg-purple-500/10 border border-purple-500/30 space-y-1">
-                      <div className="text-xs font-bold text-purple-300 flex items-center gap-1.5">
-                        <GraduationCap className="w-4 h-4" />
-                        Exam Tip
+                    {explanation.intuition && (
+                      <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-1">
+                        <div className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                          <Lightbulb className="w-4 h-4" />
+                          Real-World Intuition
+                        </div>
+                        <p className="text-sm text-slate-200">{explanation.intuition}</p>
                       </div>
-                      <p className="text-xs text-slate-200">{explanation.examTip}</p>
+                    )}
+                    <div className="space-y-1.5">
+                      <div className="text-xs font-bold text-slate-300 uppercase">Step-by-Step Breakdown</div>
+                      <p className="text-sm text-slate-200 whitespace-pre-line leading-relaxed">
+                        {explanation.coreExplanation}
+                      </p>
                     </div>
-                  )}
-                </div>
-                {explanation.quickCheckQuestion?.question && (
-                  <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 space-y-2">
-                    <div className="text-xs font-bold text-emerald-300">Quick Self-Check</div>
-                    <p className="text-sm text-slate-100">{explanation.quickCheckQuestion.question}</p>
-                    <button
-                      type="button"
-                      onClick={() => setShowCheckAnswer((v) => !v)}
-                      className="text-xs font-semibold text-emerald-300 underline"
-                    >
-                      {showCheckAnswer ? 'Hide Answer' : 'Reveal Answer'}
-                    </button>
-                    {showCheckAnswer && (
-                      <div className="text-xs text-slate-200 pt-1">
-                        <strong>Answer:</strong> {explanation.quickCheckQuestion.answer} —{' '}
-                        {explanation.quickCheckQuestion.reason}
+                    {explanation.keyPoints?.length > 0 && (
+                      <ul className="list-disc pl-5 space-y-1 text-sm text-slate-200">
+                        {explanation.keyPoints.map((pt: string, i: number) => (
+                          <li key={i}>{pt}</li>
+                        ))}
+                      </ul>
+                    )}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {explanation.commonMistake && (
+                        <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 space-y-1">
+                          <div className="text-xs font-bold text-rose-300 flex items-center gap-1.5">
+                            <AlertTriangle className="w-4 h-4" />
+                            Common Mistake
+                          </div>
+                          <p className="text-xs text-slate-200">{explanation.commonMistake}</p>
+                        </div>
+                      )}
+                      {explanation.examTip && (
+                        <div className="p-4 rounded-xl bg-purple-500/10 border border-purple-500/30 space-y-1">
+                          <div className="text-xs font-bold text-purple-300 flex items-center gap-1.5">
+                            <GraduationCap className="w-4 h-4" />
+                            Exam Tip
+                          </div>
+                          <p className="text-xs text-slate-200">{explanation.examTip}</p>
+                        </div>
+                      )}
+                    </div>
+                    {explanation.quickCheckQuestion?.question && (
+                      <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 space-y-2">
+                        <div className="text-xs font-bold text-emerald-300">Quick Self-Check</div>
+                        <p className="text-sm text-slate-100">{explanation.quickCheckQuestion.question}</p>
+                        <button
+                          type="button"
+                          onClick={() => setShowCheckAnswer((v) => !v)}
+                          className="text-xs font-semibold text-emerald-300 underline"
+                        >
+                          {showCheckAnswer ? 'Hide Answer' : 'Reveal Answer'}
+                        </button>
+                        {showCheckAnswer && (
+                          <div className="text-xs text-slate-200 pt-1">
+                            <strong>Answer:</strong> {explanation.quickCheckQuestion.answer} —{' '}
+                            {explanation.quickCheckQuestion.reason}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>

@@ -324,10 +324,10 @@ async function generateStudentFriendlyExplanation({
 }) {
   const validLang = ['English', 'Telugu', 'Hindi'].includes(language) ? language : 'English';
   const effectiveBook = String(textbookTitle || 'Standard Curriculum / General Syllabus Mode').trim();
-  const cacheKey = makeCacheKey(syllabus._id, topic.id, subtopicTitle, effectiveBook, validLang);
+  const cacheKey = makeCacheKey(syllabus._id, topic.id, subtopicTitle, effectiveBook, validLang, 'v2-textbook-diagram');
 
   const cached = (syllabus.explanationCache || []).find((c) => c.cacheKey === cacheKey);
-  if (cached) {
+  if (cached && cached.textbookExplanation && cached.diagram?.nodes?.length) {
     cached.hitCount = (cached.hitCount || 1) + 1;
     await syllabus.save();
     return { explanation: cached, cached: true };
@@ -339,42 +339,102 @@ async function generateStudentFriendlyExplanation({
 
   if (client) {
     try {
-      const prompt = `You are MindForge AI's warm, crystal-clear Concept Tutor.
-Explain the sub-topic "${subtopicTitle}" (under "${topic.title}" in "${syllabus.subjectName}") aligned with the style of "${effectiveBook}".
-Respond ENTIRELY in ${validLang} (keep standard technical terms in English brackets if helpful in Telugu/Hindi).
+      const prompt = `You are MindForge AI's Academic Textbook & Concept Tutor.
+Explain the sub-topic "${subtopicTitle}" (under "${topic.title}" in "${syllabus.subjectName}") in the EXACT academic style, formal definitions, notation, and structure of "${effectiveBook}".
+Respond ENTIRELY in ${validLang} (keep standard technical terms/symbols in English where standard in textbooks).
 
 Return ONLY valid JSON with these exact fields:
 {
-  "headline": "One simple, memorable sentence summarizing the sub-topic",
-  "intuition": "A relatable real-world analogy or everyday picture a student immediately understands",
-  "coreExplanation": "Clear, structured explanation in simple student-friendly language (2-3 short paragraphs)",
+  "headline": "One concise summary sentence",
+  "textbookExplanation": "Formal textbook-style explanation matching ${effectiveBook} (formal definition, theorem/algorithm/architecture steps, properties, and notation in 2-4 structured paragraphs)",
+  "intuition": "A relatable real-world analogy a student can picture immediately",
+  "coreExplanation": "Clear, student-friendly breakdown in simple everyday language",
   "keyPoints": ["3 to 5 concise bullet takeaways"],
-  "formulaOrExample": "A concrete worked example, formula breakdown, or quick walkthrough",
-  "commonMistake": "One typical exam/concept trap students fall into and how to avoid it",
-  "examTip": "How this sub-topic usually appears in university/competitive exams",
+  "formulaOrExample": "Concrete worked textbook example, step-by-step trace, or formula breakdown",
+  "commonMistake": "One typical exam trap students fall into and how to avoid it",
+  "examTip": "How this sub-topic appears in university/competitive exams",
+  "diagram": {
+    "title": "Figure title (e.g. Fig 1.1: ...)",
+    "caption": "1-sentence textbook figure caption explaining what the diagram illustrates",
+    "type": "flowchart",
+    "nodes": [
+      { "id": "n1", "label": "Short node label (2-5 words)", "sublabel": "Optional detail/formula" }
+    ],
+    "edges": [
+      { "from": "n1", "to": "n2", "label": "Optional arrow label" }
+    ]
+  },
+  "handwrittenNotes": {
+    "title": "Short notebook heading",
+    "marginNote": "Quick side-margin memory cue or formula",
+    "bullets": ["4 to 6 short handwritten-style study notes with arrows (->) or key mnemonics"],
+    "diagramSketchNote": "Short 1-line handwritten note pointing out the key part of the diagram"
+  },
   "quickCheckQuestion": {
     "question": "1 short self-check question",
     "answer": "Correct answer",
     "reason": "1-2 sentence explanation"
   }
-}`;
+}
+Make sure diagram.nodes has 3 to 6 nodes and diagram.edges connects them logically.`;
 
       const response = await generateWithTimeout({
         contents: prompt,
         config: { responseMimeType: 'application/json' },
-        timeoutMs: 18000,
+        timeoutMs: 22000,
       });
 
       const parsed = safeParseJson(response.text);
-      if (parsed && parsed.headline && parsed.coreExplanation) {
+      if (parsed && parsed.headline && (parsed.textbookExplanation || parsed.coreExplanation)) {
+        const rawNodes = Array.isArray(parsed.diagram?.nodes) ? parsed.diagram.nodes.slice(0, 6) : [];
+        const rawEdges = Array.isArray(parsed.diagram?.edges) ? parsed.diagram.edges.slice(0, 8) : [];
         payload = {
           headline: String(parsed.headline),
+          textbookExplanation: String(parsed.textbookExplanation || parsed.coreExplanation || ''),
           intuition: String(parsed.intuition || ''),
-          coreExplanation: String(parsed.coreExplanation),
+          coreExplanation: String(parsed.coreExplanation || parsed.textbookExplanation || ''),
           keyPoints: Array.isArray(parsed.keyPoints) ? parsed.keyPoints.slice(0, 6).map(String) : [],
           formulaOrExample: String(parsed.formulaOrExample || ''),
           commonMistake: String(parsed.commonMistake || ''),
           examTip: String(parsed.examTip || ''),
+          diagram: {
+            title: String(parsed.diagram?.title || `Figure: ${subtopicTitle}`),
+            caption: String(parsed.diagram?.caption || `Visual flow of ${subtopicTitle} as presented in ${effectiveBook}.`),
+            type: String(parsed.diagram?.type || 'flowchart'),
+            nodes:
+              rawNodes.length >= 2
+                ? rawNodes.map((n, i) => ({
+                    id: String(n.id || `n${i + 1}`),
+                    label: String(n.label || `Step ${i + 1}`).slice(0, 42),
+                    sublabel: String(n.sublabel || '').slice(0, 48),
+                  }))
+                : [
+                    { id: 'n1', label: 'Input / Precondition', sublabel: topic.title },
+                    { id: 'n2', label: subtopicTitle.slice(0, 32), sublabel: 'Core Mechanism' },
+                    { id: 'n3', label: 'Result / Invariant', sublabel: 'Verified Output' },
+                  ],
+            edges:
+              rawEdges.length >= 1
+                ? rawEdges.map((e) => ({
+                    from: String(e.from || 'n1'),
+                    to: String(e.to || 'n2'),
+                    label: String(e.label || '').slice(0, 28),
+                  }))
+                : [
+                    { from: 'n1', to: 'n2', label: 'applies' },
+                    { from: 'n2', to: 'n3', label: 'produces' },
+                  ],
+          },
+          handwrittenNotes: {
+            title: String(parsed.handwrittenNotes?.title || `${subtopicTitle} — Quick Notes`),
+            marginNote: String(parsed.handwrittenNotes?.marginNote || `Remember: check edge cases!`),
+            bullets: Array.isArray(parsed.handwrittenNotes?.bullets)
+              ? parsed.handwrittenNotes.bullets.slice(0, 6).map(String)
+              : [`${subtopicTitle} -> core building block of ${topic.title}`],
+            diagramSketchNote: String(
+              parsed.handwrittenNotes?.diagramSketchNote || `Follow arrows left-to-right for exam trace.`
+            ),
+          },
           quickCheckQuestion: {
             question: String(parsed.quickCheckQuestion?.question || ''),
             answer: String(parsed.quickCheckQuestion?.answer || ''),
@@ -391,6 +451,7 @@ Return ONLY valid JSON with these exact fields:
   if (!payload) {
     payload = {
       headline: `${subtopicTitle} is a foundational concept within ${topic.title}.`,
+      textbookExplanation: `In ${effectiveBook}, ${subtopicTitle} is formally introduced under ${topic.title} by defining its structure, invariant rules, and operational steps.\n\n1. Formal Definition: ${subtopicTitle} establishes a deterministic mechanism within ${syllabus.subjectName}.\n2. Operational Steps: Inputs are validated against prerequisites, transformed via the core rule, and verified against boundary conditions.`,
       intuition: `Think of ${subtopicTitle} like organizing steps in a clear recipe so each part works reliably under ${syllabus.subjectName}.`,
       coreExplanation: `AI live explanation is temporarily unavailable (rate limit or offline mode). Review "${subtopicTitle}" in ${effectiveBook} focusing on definitions, core workflow, and boundary conditions.`,
       keyPoints: [
@@ -401,6 +462,31 @@ Return ONLY valid JSON with these exact fields:
       formulaOrExample: `Walk through one standard textbook example from ${effectiveBook} step by step.`,
       commonMistake: `Skipping prerequisites or confusing ${subtopicTitle} with neighboring topics in ${topic.title}.`,
       examTip: `Expect a short definition, diagram/trace, or direct application question from ${subtopicTitle}.`,
+      diagram: {
+        title: `Fig: ${subtopicTitle} Flow`,
+        caption: `Conceptual workflow of ${subtopicTitle} in ${topic.title}.`,
+        type: 'flowchart',
+        nodes: [
+          { id: 'n1', label: 'Prerequisite Input', sublabel: topic.title.slice(0, 32) },
+          { id: 'n2', label: subtopicTitle.slice(0, 32), sublabel: 'Core Rule / Step' },
+          { id: 'n3', label: 'Final Output', sublabel: 'Exam Verification' },
+        ],
+        edges: [
+          { from: 'n1', to: 'n2', label: 'feeds into' },
+          { from: 'n2', to: 'n3', label: 'yields' },
+        ],
+      },
+      handwrittenNotes: {
+        title: `${subtopicTitle} (Notebook Summary)`,
+        marginNote: `IMP! Draw the 3-step flow in exam`,
+        bullets: [
+          `Def: ${subtopicTitle} = key part of ${topic.title}`,
+          `Step 1 -> Check input / base condition first`,
+          `Step 2 -> Apply main rule from ${effectiveBook}`,
+          `Trap! Don't mix up edge cases`,
+        ],
+        diagramSketchNote: `Sketch these 3 boxes in your answer sheet for full marks!`,
+      },
       quickCheckQuestion: {
         question: `What is the main role of ${subtopicTitle} inside ${topic.title}?`,
         answer: `It provides a structured rule/mechanism for solving ${topic.title} problems accurately.`,
