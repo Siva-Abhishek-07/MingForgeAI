@@ -24,8 +24,7 @@ import {
 } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { LoadingCard, ErrorBanner } from '@/components/StatusStates';
-import { TextbookDiagram } from '@/components/TextbookDiagram';
-import { TextbookPreviewModal } from '@/components/TextbookPreviewModal';
+import { SyllabusWorkspacePanel } from '@/components/SyllabusWorkspacePanel';
 import { apiFetch } from '@/lib/api';
 
 type Language = 'English' | 'Telugu' | 'Hindi';
@@ -370,28 +369,7 @@ export default function SyllabusExplorerPage() {
         )}
 
         {activeSyllabus && (
-          <div className="space-y-6">
-            <div className="glass-card p-4 flex flex-wrap items-center justify-between gap-3">
-              <div className="text-xs text-slate-300">
-                Guided Multi-Page Workflow for <strong className="text-slate-100">{activeSyllabus.subjectName}</strong>:
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Link
-                  href={`/syllabus/${activeSyllabus._id}`}
-                  className="btn-primary px-4 py-2 rounded-xl text-xs flex items-center gap-1.5"
-                >
-                  Open Interactive Tree &amp; Textbooks
-                  <ChevronRight className="w-4 h-4" />
-                </Link>
-                <Link
-                  href={`/syllabus/${activeSyllabus._id}/learn`}
-                  className="px-4 py-2 rounded-xl border border-slate-700 text-xs font-semibold text-slate-200 hover:border-orange-500/50"
-                >
-                  Open Learning Workspace
-                </Link>
-              </div>
-            </div>
-          </div>
+          <SyllabusWorkspacePanel syllabusId={activeSyllabus._id} showBackLink={false} />
         )}
       </div>
     </AppShell>
