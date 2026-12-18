@@ -328,22 +328,6 @@ Return ONLY valid JSON with these exact keys:
   return { explanation: savedFallback, cached: false };
 }
 
-function buildFallbackFlowchart(question, topic) {
-  const label = String(topic || question || 'Concept')
-    .replace(/["`<>]/g, '')
-    .trim()
-    .slice(0, 38);
-  return {
-    type: 'mermaid',
-    caption: `Concept Flowchart: ${label}`,
-    code: `flowchart TD
-  A["Question: ${label}"] --> B["1. Identify Core Principle"]
-  B --> C["2. Check Textbook Definition"]
-  C --> D["3. Trace Example & Edge Case"]
-  D --> E["4. Apply to Exam Problem"]`,
-  };
-}
-
 async function answerAssistantQuestion({ question, topic = '', language = 'English', materialContext = '' }) {
   const client = getGeminiClient();
   const hasMaterial = Boolean(materialContext && materialContext.trim().length > 30);
@@ -357,40 +341,23 @@ ${hasMaterial ? `Uploaded study material excerpt (use only if relevant to the qu
 
 Student's question: ${question}
 
-Also generate a clean Mermaid flowchart ("flowchart TD" or "graph LR", max 7 nodes, quote node labels with parentheses/special chars like A["Step (1)"]) that visually explains the concept or process in the question.
-
 Return ONLY valid JSON:
 {
   "answer": "Clear direct answer to the student's question",
-  "example": "A brief helpful example (optional, or empty string)",
-  "diagram": {
-    "type": "mermaid",
-    "caption": "Short title for the flowchart",
-    "code": "flowchart TD\\n  A[\\"Start\\"] --> B[\\"Step 1\\"]"
-  }
+  "example": "A brief helpful example (optional, or empty string)"
 }`;
 
       const response = await generateWithTimeout({
         contents: prompt,
         config: { responseMimeType: 'application/json' },
-        timeoutMs: 14000,
+        timeoutMs: 12000,
       });
 
       const parsed = safeParseJson(response.text);
       if (parsed && parsed.answer) {
-        const diagram =
-          parsed.diagram && parsed.diagram.code
-            ? {
-                type: 'mermaid',
-                caption: parsed.diagram.caption || `Flowchart: ${topic || 'Concept'}`,
-                code: String(parsed.diagram.code).replace(/\\n/g, '\n'),
-              }
-            : buildFallbackFlowchart(question, topic);
-
         return {
           answer: parsed.answer,
           example: parsed.example || '',
-          diagram,
           source: 'gemini',
         };
       }
@@ -402,7 +369,6 @@ Return ONLY valid JSON:
   return {
     answer: `Unable to reach live AI right now to answer "${question}". Please try again shortly.`,
     example: '',
-    diagram: buildFallbackFlowchart(question, topic),
     source: 'fallback',
   };
 }
