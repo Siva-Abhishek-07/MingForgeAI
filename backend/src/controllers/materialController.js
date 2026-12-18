@@ -1,9 +1,19 @@
 const StudyMaterial = require('../models/StudyMaterial');
 const Subject = require('../models/Subject');
 const Concept = require('../models/Concept');
+const Question = require('../models/Question');
+const TopicMastery = require('../models/TopicMastery');
+const Explanation = require('../models/Explanation');
 const { extractTextFromPdfBuffer } = require('../services/pdfService');
 const { extractTopicsFromMaterial } = require('../services/aiService');
 const { recordStudyActivity, extractTimezoneOffset } = require('../services/streakService');
+
+function toConceptSlug(topic = '') {
+  return String(topic)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+}
 
 async function uploadMaterial(req, res, next) {
   try {
@@ -107,23 +117,77 @@ async function deleteMaterial(req, res, next) {
     }
     await material.deleteOne();
 
-    // Safely prune non-demo Concepts that are no longer referenced by any remaining StudyMaterial
+    // Prune orphan non-demo Concepts, Questions, TopicMastery, Explanations, and empty Subject
     const remainingMaterials = await StudyMaterial.find({ subjectId: material.subjectId }).lean();
-    const referencedTopics = new Set(
-      remainingMaterials.flatMap((m) => (m.extractedTopics || []).map((t) => t.toLowerCase()))
-    );
-    const orphanTopics = (material.extractedTopics || []).filter(
-      (t) => !referencedTopics.has(t.toLowerCase())
-    );
-    if (orphanTopics.length > 0) {
-      await Concept.deleteMany({
+    let orphanConcepts = [];
+
+    if (remainingMaterials.length === 0) {
+      orphanConcepts = await Concept.find({
         subjectId: material.subjectId,
-        name: { $in: orphanTopics },
         isDemo: { $ne: true },
-      });
+      })
+        .select('_id')
+        .lean();
+    } else {
+      const referencedSlugs = new Set(
+        remainingMaterials.flatMap((m) => (m.extractedTopics || []).map(toConceptSlug)).filter(Boolean)
+      );
+      const orphanSlugs = (material.extractedTopics || [])
+        .map(toConceptSlug)
+        .filter((slug) => slug && !referencedSlugs.has(slug));
+      if (orphanSlugs.length > 0) {
+        orphanConcepts = await Concept.find({
+          subjectId: material.subjectId,
+          slug: { $in: orphanSlugs },
+          isDemo: { $ne: true },
+        })
+          .select('_id')
+          .lean();
+      }
     }
 
-    res.json({ message: 'Study material deleted.' });
+    const orphanConceptIds = orphanConcepts.map((c) => c._id);
+    let deletedConceptsCount = 0;
+    if (orphanConceptIds.length > 0) {
+      const [delConcepts] = await Promise.all([
+        Concept.deleteMany({ _id: { $in: orphanConceptIds } }),
+        Question.deleteMany({
+          $or: [{ conceptId: { $in: orphanConceptIds } }, { materialId: material._id }],
+          isDemo: { $ne: true },
+        }),
+        TopicMastery.deleteMany({
+          userId: req.user._id,
+          conceptId: { $in: orphanConceptIds },
+          isDemo: { $ne: true },
+        }),
+        Explanation.deleteMany({ conceptId: { $in: orphanConceptIds } }),
+      ]);
+      deletedConceptsCount = delConcepts.deletedCount || 0;
+    } else {
+      await Question.deleteMany({ materialId: material._id, isDemo: { $ne: true } });
+    }
+
+    let deletedSubject = false;
+    if (remainingMaterials.length === 0) {
+      const remainingConcepts = await Concept.countDocuments({ subjectId: material.subjectId });
+      if (remainingConcepts === 0) {
+        const delSub = await Subject.deleteOne({
+          _id: material.subjectId,
+          userId: req.user._id,
+          isDemo: { $ne: true },
+        });
+        if (delSub.deletedCount > 0) {
+          deletedSubject = true;
+          await Question.deleteMany({ subjectId: material.subjectId, isDemo: { $ne: true } });
+        }
+      }
+    }
+
+    res.json({
+      message: 'Study material and unused topics removed.',
+      deletedConceptsCount,
+      deletedSubject,
+    });
   } catch (err) {
     next(err);
   }
