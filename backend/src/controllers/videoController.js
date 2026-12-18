@@ -1,5 +1,11 @@
 const VideoOverview = require('../models/VideoOverview');
+const VideoJob = require('../models/VideoJob');
 const { generateVideoOverview } = require('../services/aiService');
+const {
+  storeUploadedVideoAssets,
+  readVideoAsset,
+  runVideoPipelineJob,
+} = require('../services/videoOrchestratorService');
 
 async function createGeneratedVideo(req, res, next) {
   try {
@@ -115,9 +121,87 @@ async function deleteVideo(req, res, next) {
   }
 }
 
+async function createVideoJob(req, res, next) {
+  try {
+    const {
+      subject = 'General',
+      topic = '',
+      chapter = '',
+      userPrompt = '',
+      useDefaultDuration = 'true',
+      durationMinutes = 2,
+      language = 'English',
+    } = req.body || {};
+
+    const cleanPrompt = String(userPrompt || '').trim();
+    const cleanTopic = String(topic || cleanPrompt.slice(0, 80) || '').trim();
+    if (!cleanPrompt && !cleanTopic) {
+      return res.status(400).json({ error: 'Please provide a video prompt or topic.' });
+    }
+
+    const defaultDur = useDefaultDuration === true || useDefaultDuration === 'true';
+    const safeDur = defaultDur ? 2 : Math.max(1, Math.min(30, Number(durationMinutes) || 2));
+    const safeLang = ['English', 'Telugu', 'Hindi'].includes(language) ? language : 'English';
+
+    const uploadedAssets = req.files?.length ? await storeUploadedVideoAssets(req.files) : [];
+
+    const job = await VideoJob.create({
+      userId: req.user._id,
+      subject: String(subject || 'General').trim(),
+      topic: cleanTopic,
+      chapter: String(chapter || '').trim(),
+      userPrompt: cleanPrompt || `Explain ${cleanTopic} clearly`,
+      useDefaultDuration: defaultDur,
+      durationMinutes: safeDur,
+      language: safeLang,
+      status: 'queued',
+      progressPct: 5,
+      uploadedAssets,
+    });
+
+    setImmediate(() => {
+      runVideoPipelineJob(job._id).catch((e) => console.error('Video pipeline error:', e));
+    });
+
+    res.status(201).json({ job });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function getVideoJobStatus(req, res, next) {
+  try {
+    const job = await VideoJob.findById(req.params.jobId).lean();
+    if (!job) return res.status(404).json({ error: 'Video job not found.' });
+    if (String(job.userId) !== String(req.user._id)) {
+      return res.status(403).json({ error: 'Access denied.' });
+    }
+    res.json({ job });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function getVideoAsset(req, res, next) {
+  try {
+    const buf = readVideoAsset(req.params.filename);
+    if (!buf) return res.status(404).json({ error: 'Asset not found.' });
+    const ext = req.params.filename.split('.').pop()?.toLowerCase();
+    const mime = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+    res.setHeader('Content-Type', mime);
+    res.setHeader('Cache-Control', 'private, max-age=86400');
+    res.send(buf);
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   createGeneratedVideo,
   saveVideoOverview,
   getSavedVideos,
   deleteVideo,
+  createVideoJob,
+  getVideoJobStatus,
+  getVideoAsset,
 };

@@ -1,53 +1,171 @@
 'use client';
 
-import React from 'react';
-import { Clapperboard } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Captions,
+  Download,
+  Maximize2,
+  Pause,
+  Play,
+  RotateCcw,
+  SkipBack,
+  SkipForward,
+  Video,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import { getToken } from '@/lib/api';
 
-export interface VideoSceneTable {
-  name: string;
-  columns: string[];
-  rows: string[][];
+const PROD_API_URL = 'https://mingforgeai.onrender.com/api';
+
+function resolveApiUrl(path: string) {
+  const isProdHost =
+    typeof window !== 'undefined' &&
+    window.location.hostname !== 'localhost' &&
+    window.location.hostname !== '127.0.0.1';
+  const base = (isProdHost ? PROD_API_URL : process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api').replace(
+    /\/+$/,
+    ''
+  );
+  const apiBase = base.endsWith('/api') ? base : `${base}/api`;
+  return `${apiBase}${path.startsWith('/') ? path : `/${path}`}`;
+}
+
+export interface NoteGroup {
+  points: string[];
+  narrationSegment?: string;
+}
+
+export interface FlowBlock {
+  id: string;
+  label: string;
+  detail?: string;
+  narrationSegment?: string;
 }
 
 export interface VideoScene {
+  sceneType?: 'textbook_diagram' | 'animated_flowchart' | 'board_teacher' | string;
   sceneTitle: string;
   narration: string;
   captions: string;
-  visualType: string;
-  visualData: {
-    nodes?: string[];
-    highlight?: string;
-    definition?: string;
-    analogy?: string;
-    formula?: string;
-    tables?: VideoSceneTable[];
-  };
-  terms?: { term: string; definition: string }[];
-  quizQuestion?: {
-    question: string;
-    options: string[];
-    correctAnswer: string;
-    explanation?: string;
-  } | null;
-  animationInstructions?: string;
   duration: number;
+  noteGroups?: NoteGroup[];
+  flowBlocks?: FlowBlock[];
+  calloutLabel?: string;
+  panZoomFocus?: string;
+  diagramAsset?: {
+    assetUrl: string;
+    caption?: string;
+    bookTitle?: string;
+    pageNumber?: number | null;
+  };
 }
 
 export interface VideoOverviewData {
   title: string;
   subject: string;
   topic: string;
-  level: string;
+  level?: string;
   durationMinutes: number;
   language: string;
-  introduction?: string;
-  objectives?: string[];
   scenes: VideoScene[];
-  summary?: string;
-  keyTakeaways?: string[];
 }
 
 export type VideoStylePreset = 'chalkboard' | 'editorial' | 'tech-grid' | 'vibrant';
+
+function drawClassroomTeacher(
+  ctx: CanvasRenderingContext2D,
+  {
+    x,
+    y,
+    isWriting,
+    isSpeaking,
+    elapsed,
+    pointY,
+  }: { x: number; y: number; isWriting: boolean; isSpeaking: boolean; elapsed: number; pointY: number }
+) {
+  ctx.save();
+  ctx.translate(x, y);
+
+  // Subtle shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.28)';
+  ctx.beginPath();
+  ctx.ellipse(0, 185, 62, 14, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Torso
+  ctx.fillStyle = '#ea580c';
+  ctx.beginPath();
+  ctx.roundRect(-42, -10, 84, 125, 22);
+  ctx.fill();
+
+  // Collar
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.moveTo(-18, -10);
+  ctx.lineTo(0, 16);
+  ctx.lineTo(18, -10);
+  ctx.closePath();
+  ctx.fill();
+
+  // Writing / Pointing arm toward board
+  const writeWiggle = isWriting ? Math.sin(elapsed * 12) * 14 : Math.sin(elapsed * 3) * 5;
+  ctx.strokeStyle = '#f1c27d';
+  ctx.lineWidth = 14;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(36, 15);
+  ctx.lineTo(118 + writeWiggle, pointY - y);
+  ctx.stroke();
+
+  // Chalk / Marker in hand
+  ctx.fillStyle = '#facc15';
+  ctx.beginPath();
+  ctx.arc(124 + writeWiggle, pointY - y, 7, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Head
+  const headNod = isSpeaking ? Math.sin(elapsed * 4) * 0.05 : -0.06;
+  ctx.save();
+  ctx.translate(0, -52);
+  ctx.rotate(headNod);
+
+  ctx.fillStyle = '#f1c27d';
+  ctx.beginPath();
+  ctx.arc(0, 0, 38, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Hair
+  ctx.fillStyle = '#1e293b';
+  ctx.beginPath();
+  ctx.arc(0, -10, 39, Math.PI, Math.PI * 2);
+  ctx.fill();
+
+  // Eyes
+  ctx.fillStyle = '#0f172a';
+  ctx.beginPath();
+  ctx.arc(-12, -2, 4, 0, Math.PI * 2);
+  ctx.arc(14, -2, 4, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Mouth
+  if (isSpeaking) {
+    const open = 3 + Math.abs(Math.sin(elapsed * 14)) * 6;
+    ctx.fillStyle = '#7c2d12';
+    ctx.beginPath();
+    ctx.ellipse(2, 16, 8, open, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.strokeStyle = '#7c2d12';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(2, 14, 8, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+  ctx.restore();
+}
 
 export function VideoOverviewPlayer({
   video,
@@ -57,17 +175,540 @@ export function VideoOverviewPlayer({
   initialSceneIdx?: number;
   onSceneChange?: (sceneIdx: number) => void;
 }) {
-  return (
-    <div className="glass-card p-6 text-center space-y-3">
-      <div className="w-12 h-12 mx-auto rounded-2xl bg-orange-500/15 border border-orange-500/30 flex items-center justify-center text-orange-400">
-        <Clapperboard className="w-6 h-6" />
+  const containerRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const utterRef = useRef<SpeechSynthesisUtterance | null>(null);
+  const imageCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
+
+  const scenes = video?.scenes || [];
+  const [sceneIdx, setSceneIdx] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [elapsedInScene, setElapsedInScene] = useState(0);
+  const [speed, setSpeed] = useState(1);
+  const [narrationOn, setNarrationOn] = useState(true);
+  const [volume, setVolume] = useState(0.9);
+  const [showCaptions, setShowCaptions] = useState(true);
+  const [recording, setRecording] = useState(false);
+  const [, setAssetsLoadedTick] = useState(0);
+
+  const currentScene = scenes[sceneIdx];
+  const sceneDuration = Math.max(8, currentScene?.duration || 16);
+
+  // Preload protected diagram images for textbook_diagram scenes
+  useEffect(() => {
+    const token = getToken();
+    scenes.forEach((sc) => {
+      const url = sc.diagramAsset?.assetUrl;
+      if (!url || imageCacheRef.current.has(url)) return;
+      fetch(resolveApiUrl(url), {
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      })
+        .then((r) => (r.ok ? r.blob() : null))
+        .then((blob) => {
+          if (!blob) return;
+          const img = new window.Image();
+          img.onload = () => {
+            imageCacheRef.current.set(url, img);
+            setAssetsLoadedTick((t) => t + 1);
+          };
+          img.src = URL.createObjectURL(blob);
+        })
+        .catch(() => {});
+    });
+  }, [scenes]);
+
+  function stopSpeech() {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+  }
+
+  function speakScene(scene?: VideoScene) {
+    if (!narrationOn || !scene) return;
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    try {
+      const synth = window.speechSynthesis;
+      synth.cancel();
+      const text = (scene.narration || scene.captions || scene.sceneTitle).replace(/[*_`#]/g, '').trim();
+      const utter = new SpeechSynthesisUtterance(text);
+      utterRef.current = utter;
+      utter.volume = volume;
+      utter.rate = Math.max(0.5, Math.min(2, speed));
+      const langPrefix = video.language === 'Hindi' ? 'hi' : video.language === 'Telugu' ? 'te' : 'en';
+      const match = synth.getVoices().find((v) => v.lang.toLowerCase().startsWith(langPrefix));
+      if (match) utter.voice = match;
+      synth.speak(utter);
+    } catch {}
+  }
+
+  useEffect(() => {
+    if (!playing || !currentScene) return;
+    let last = performance.now();
+    let raf = 0;
+
+    const tick = (now: number) => {
+      const dt = ((now - last) / 1000) * speed;
+      last = now;
+      setElapsedInScene((prev) => {
+        const next = prev + dt;
+        if (next >= sceneDuration) {
+          if (sceneIdx < scenes.length - 1) {
+            const nextIdx = sceneIdx + 1;
+            setSceneIdx(nextIdx);
+            speakScene(scenes[nextIdx]);
+            return 0;
+          } else {
+            setPlaying(false);
+            stopSpeech();
+            return sceneDuration;
+          }
+        }
+        return next;
+      });
+      raf = requestAnimationFrame(tick);
+    };
+
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [playing, sceneIdx, sceneDuration, speed, scenes.length]);
+
+  // 1920x1080 (1080p 16:9) Canvas Render Loop
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !currentScene) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const W = 1920;
+    const H = 1080;
+    const progress = Math.min(1, elapsedInScene / sceneDuration);
+
+    // Classroom dark slate board background
+    ctx.fillStyle = '#132a20';
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle board frame
+    ctx.strokeStyle = '#78350f';
+    ctx.lineWidth = 18;
+    ctx.strokeRect(9, 9, W - 18, H - 18);
+
+    // Header badge + Scene Title
+    ctx.fillStyle = '#fb923c';
+    ctx.font = 'bold 26px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(
+      `SCENE ${sceneIdx + 1} OF ${scenes.length}  •  1080p HD  •  ${(currentScene.sceneType || 'board_teacher').replace(/_/g, ' ').toUpperCase()}`,
+      72,
+      78
+    );
+
+    ctx.fillStyle = '#fefce8';
+    ctx.font = '800 46px system-ui, sans-serif';
+    ctx.fillText(currentScene.sceneTitle.slice(0, 62), 72, 138);
+
+    const sType = currentScene.sceneType || 'board_teacher';
+
+    if (sType === 'textbook_diagram' && currentScene.diagramAsset?.assetUrl) {
+      // 1. COMPOSITE ORIGINAL TEXTBOOK DIAGRAM WITH SMOOTH PAN/ZOOM & CALLOUT
+      const img = imageCacheRef.current.get(currentScene.diagramAsset.assetUrl);
+      const boxX = 72;
+      const boxY = 178;
+      const boxW = 1220;
+      const boxH = 820;
+
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.roundRect(boxX, boxY, boxW, boxH, 18);
+      ctx.fill();
+
+      if (img) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(boxX + 8, boxY + 8, boxW - 16, boxH - 16, 12);
+        ctx.clip();
+
+        const zoomFactor = 1 + Math.sin(progress * Math.PI) * 0.14;
+        const scale = Math.min((boxW - 32) / img.width, (boxH - 32) / img.height) * zoomFactor;
+        const dw = img.width * scale;
+        const dh = img.height * scale;
+        const dx = boxX + (boxW - dw) / 2;
+        const dy = boxY + (boxH - dh) / 2;
+        ctx.drawImage(img, dx, dy, dw, dh);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = '#334155';
+        ctx.font = '600 28px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Loading textbook diagram...', boxX + boxW / 2, boxY + boxH / 2);
+      }
+
+      // Callout Explanation Card on right
+      const cardX = 1330;
+      const cardY = 178;
+      const cardW = 520;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(cardX, cardY, cardW, 380, 18);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = 'bold 24px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(currentScene.calloutLabel || 'TEXTBOOK FIGURE FOCUS', cardX + 28, cardY + 52);
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '500 24px system-ui, sans-serif';
+      const words = (currentScene.captions || currentScene.narration || '').split(' ');
+      let line = '';
+      let ly = cardY + 105;
+      for (const w of words) {
+        if ((line + w).length > 36) {
+          ctx.fillText(line, cardX + 28, ly);
+          line = `${w} `;
+          ly += 36;
+          if (ly > cardY + 340) break;
+        } else {
+          line += `${w} `;
+        }
+      }
+      if (line && ly <= cardY + 340) ctx.fillText(line, cardX + 28, ly);
+
+      drawClassroomTeacher(ctx, {
+        x: 1580,
+        y: 780,
+        isWriting: false,
+        isSpeaking: playing,
+        elapsed: elapsedInScene,
+        pointY: 560,
+      });
+    } else if (sType === 'animated_flowchart') {
+      // 2. STEP-BY-STEP TEACHER-DRAWN FLOWCHART (ONE BLOCK AT A TIME)
+      const blocks = currentScene.flowBlocks || [];
+      const total = Math.max(1, blocks.length);
+      const activeIdx = Math.min(total - 1, Math.floor(progress * total));
+      const blockW = 300;
+      const blockH = 140;
+      const gap = 58;
+      const startX = 330;
+      const centerY = 470;
+
+      for (let i = 0; i <= activeIdx && i < blocks.length; i++) {
+        const bx = startX + i * (blockW + gap);
+        const by = centerY - blockH / 2;
+        const isCurrent = i === activeIdx;
+
+        if (i > 0) {
+          ctx.strokeStyle = '#facc15';
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.moveTo(bx - gap + 6, centerY);
+          ctx.lineTo(bx - 10, centerY);
+          ctx.stroke();
+          ctx.fillStyle = '#facc15';
+          ctx.beginPath();
+          ctx.moveTo(bx - 4, centerY);
+          ctx.lineTo(bx - 18, centerY - 10);
+          ctx.lineTo(bx - 18, centerY + 10);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        ctx.fillStyle = isCurrent ? '#ea580c' : '#1e3a2f';
+        ctx.strokeStyle = isCurrent ? '#fde047' : '#86efac';
+        ctx.lineWidth = isCurrent ? 5 : 3;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, blockW, blockH, 20);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 26px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(blocks[i].label.slice(0, 22), bx + blockW / 2, by + 62);
+        if (blocks[i].detail) {
+          ctx.fillStyle = '#e2e8f0';
+          ctx.font = '500 20px system-ui, sans-serif';
+          ctx.fillText(blocks[i].detail!.slice(0, 28), bx + blockW / 2, by + 104);
+        }
+      }
+
+      // Active block explanation strip
+      if (blocks[activeIdx]) {
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.beginPath();
+        ctx.roundRect(330, 650, 1460, 140, 18);
+        ctx.fill();
+        ctx.fillStyle = '#fde047';
+        ctx.font = 'bold 24px system-ui, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(`Explaining Block ${activeIdx + 1}: ${blocks[activeIdx].label}`, 366, 700);
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '500 24px system-ui, sans-serif';
+        ctx.fillText((blocks[activeIdx].narrationSegment || '').slice(0, 95), 366, 748);
+      }
+
+      drawClassroomTeacher(ctx, {
+        x: 170,
+        y: 660,
+        isWriting: playing && (progress * total) % 1 < 0.45,
+        isSpeaking: playing,
+        elapsed: elapsedInScene,
+        pointY: centerY,
+      });
+    } else {
+      // 3. DEFAULT BOARD TEACHER: WRITE NOTES -> PAUSE TO EXPLAIN -> WRITE NEXT NOTES
+      const groups =
+        currentScene.noteGroups && currentScene.noteGroups.length > 0
+          ? currentScene.noteGroups
+          : [{ points: [currentScene.sceneTitle, currentScene.captions || video.topic], narrationSegment: currentScene.narration }];
+
+      const groupCount = groups.length;
+      const gFloat = progress * groupCount;
+      const currentGIdx = Math.min(groupCount - 1, Math.floor(gFloat));
+      const gLocal = gFloat - currentGIdx;
+      const isWritingPhase = gLocal < 0.45;
+
+      let cursorY = 230;
+      for (let g = 0; g <= currentGIdx; g++) {
+        const pts = groups[g].points || [];
+        const visiblePts = g < currentGIdx ? pts.length : Math.max(1, Math.ceil((gLocal / 0.45) * pts.length));
+
+        for (let p = 0; p < Math.min(pts.length, visiblePts); p++) {
+          ctx.fillStyle = g === currentGIdx ? '#fde047' : '#e2e8f0';
+          ctx.font = 'bold 34px Georgia, serif';
+          ctx.textAlign = 'left';
+          ctx.fillText(`•  ${pts[p].slice(0, 68)}`, 360, cursorY);
+          cursorY += 72;
+        }
+        cursorY += 28;
+      }
+
+      // Teacher explain pause banner
+      const statusText = isWritingPhase
+        ? 'Teacher is writing key notes on the board...'
+        : `Teacher pauses & explains: "${(groups[currentGIdx]?.narrationSegment || currentScene.narration).slice(0, 88)}"`;
+      ctx.fillStyle = isWritingPhase ? 'rgba(251, 146, 60, 0.2)' : 'rgba(16, 185, 129, 0.22)';
+      ctx.beginPath();
+      ctx.roundRect(350, 830, 1480, 95, 16);
+      ctx.fill();
+      ctx.fillStyle = '#fefce8';
+      ctx.font = '600 26px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(statusText, 385, 887);
+
+      drawClassroomTeacher(ctx, {
+        x: 175,
+        y: 660,
+        isWriting: playing && isWritingPhase,
+        isSpeaking: playing && !isWritingPhase,
+        elapsed: elapsedInScene,
+        pointY: Math.min(720, Math.max(240, cursorY - 60)),
+      });
+    }
+  }, [currentScene, elapsedInScene, playing, sceneDuration, sceneIdx, scenes.length, video.topic]);
+
+  async function handleDownloadWebm() {
+    const canvas = canvasRef.current;
+    if (!canvas || typeof MediaRecorder === 'undefined') return;
+    try {
+      setRecording(true);
+      setSceneIdx(0);
+      setElapsedInScene(0);
+      setPlaying(true);
+
+      const stream = canvas.captureStream(30);
+      const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
+      const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 6_000_000 });
+      const chunks: BlobPart[] = [];
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) chunks.push(e.data);
+      };
+      recorder.onstop = () => {
+        const blob = new Blob(chunks, { type: 'video/webm' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${(video.topic || 'mindforge-lesson').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-1080p.webm`;
+        a.click();
+        URL.revokeObjectURL(url);
+        setRecording(false);
+      };
+      recorder.start();
+      const recordMs = Math.min(20000, Math.max(6000, sceneDuration * 1000));
+      setTimeout(() => {
+        if (recorder.state !== 'inactive') recorder.stop();
+      }, recordMs);
+    } catch {
+      setRecording(false);
+    }
+  }
+
+  if (!currentScene) {
+    return (
+      <div className="glass-card p-6 text-center text-xs text-slate-400">
+        No scenes planned yet. Submit a prompt above to generate your 1080p HD educational video.
       </div>
-      <h3 className="text-base font-bold text-slate-100">
-        {video?.title || `${video?.topic || 'Topic'} — Video Overview`}
-      </h3>
-      <p className="text-xs text-slate-400 max-w-md mx-auto">
-        Previous video generation engine has been removed. The Generate Video controls are ready for your new video architecture.
-      </p>
+    );
+  }
+
+  const totalProgress = ((sceneIdx + elapsedInScene / sceneDuration) / Math.max(1, scenes.length)) * 100;
+
+  return (
+    <div ref={containerRef} className="glass-card overflow-hidden">
+      <div className="relative bg-black">
+        <canvas ref={canvasRef} width={1920} height={1080} className="w-full aspect-video block" />
+        <span className="absolute top-3 right-3 px-2.5 py-1 rounded-md bg-black/70 border border-slate-700 text-[10px] font-bold text-orange-300 flex items-center gap-1">
+          <Video className="w-3 h-3" /> 1080p 16:9 HD
+        </span>
+        {showCaptions && (
+          <div className="px-4 py-2.5 bg-black/85 border-t border-slate-800 text-center text-xs sm:text-sm text-slate-100">
+            {currentScene.captions || currentScene.narration}
+          </div>
+        )}
+      </div>
+
+      <div className="h-1.5 w-full bg-slate-800">
+        <div
+          className="h-full bg-gradient-to-r from-orange-500 to-purple-500 transition-all duration-75"
+          style={{ width: `${Math.min(100, totalProgress)}%` }}
+        />
+      </div>
+
+      <div className="p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              if (playing) {
+                setPlaying(false);
+                stopSpeech();
+              } else {
+                setPlaying(true);
+                speakScene(currentScene);
+              }
+            }}
+            className="btn-primary px-4 py-2 rounded-xl text-xs flex items-center gap-1.5"
+          >
+            {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+            {playing ? 'Pause' : 'Play'}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setSceneIdx(0);
+              setElapsedInScene(0);
+              setPlaying(true);
+              speakScene(scenes[0]);
+            }}
+            className="p-2 rounded-xl border border-slate-700 cursor-pointer"
+            title="Restart"
+          >
+            <RotateCcw className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            disabled={sceneIdx === 0}
+            onClick={() => {
+              const prev = Math.max(0, sceneIdx - 1);
+              setSceneIdx(prev);
+              setElapsedInScene(0);
+              if (playing) speakScene(scenes[prev]);
+            }}
+            className="p-2 rounded-xl border border-slate-700 disabled:opacity-40 cursor-pointer"
+          >
+            <SkipBack className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            disabled={sceneIdx >= scenes.length - 1}
+            onClick={() => {
+              const nxt = Math.min(scenes.length - 1, sceneIdx + 1);
+              setSceneIdx(nxt);
+              setElapsedInScene(0);
+              if (playing) speakScene(scenes[nxt]);
+            }}
+            className="p-2 rounded-xl border border-slate-700 disabled:opacity-40 cursor-pointer"
+          >
+            <SkipForward className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1 border border-slate-700 p-1 rounded-xl">
+            {[0.5, 1, 1.5, 2].map((sp) => (
+              <button
+                key={sp}
+                type="button"
+                onClick={() => setSpeed(sp)}
+                className={`px-2 py-0.5 rounded-lg text-[11px] font-bold cursor-pointer ${
+                  speed === sp ? 'bg-orange-500 text-white' : 'text-slate-400'
+                }`}
+              >
+                {sp}x
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-1.5 border border-slate-700 px-2 py-1 rounded-xl">
+            <button
+              type="button"
+              onClick={() => {
+                const nxt = !narrationOn;
+                setNarrationOn(nxt);
+                if (!nxt) stopSpeech();
+                else if (playing) speakScene(currentScene);
+              }}
+              className="cursor-pointer"
+            >
+              {narrationOn ? <Volume2 className="w-4 h-4 text-orange-400" /> : <VolumeX className="w-4 h-4" />}
+            </button>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.1}
+              value={narrationOn ? volume : 0}
+              onChange={(e) => setVolume(Number(e.target.value))}
+              className="w-14 accent-orange-500 cursor-pointer"
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowCaptions((c) => !c)}
+            className={`p-2 rounded-xl border cursor-pointer ${
+              showCaptions ? 'bg-purple-500/20 border-purple-500 text-purple-300' : 'border-slate-700'
+            }`}
+          >
+            <Captions className="w-4 h-4" />
+          </button>
+
+          <button
+            type="button"
+            disabled={recording}
+            onClick={handleDownloadWebm}
+            className="px-3 py-2 rounded-xl border border-slate-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            {recording ? 'Recording 1080p...' : 'Download WebM'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (!containerRef.current) return;
+              if (document.fullscreenElement) document.exitFullscreen();
+              else containerRef.current.requestFullscreen().catch(() => {});
+            }}
+            className="p-2 rounded-xl border border-slate-700 cursor-pointer"
+          >
+            <Maximize2 className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

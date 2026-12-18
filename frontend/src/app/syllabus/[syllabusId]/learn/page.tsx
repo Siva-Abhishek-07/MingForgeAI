@@ -88,6 +88,10 @@ export default function SyllabusLearnWorkspacePage() {
   const [cardFlipped, setCardFlipped] = useState(false);
   const [mindMapTree, setMindMapTree] = useState<any>(null);
   const [videoData, setVideoData] = useState<any>(null);
+  const [videoPrompt, setVideoPrompt] = useState('');
+  const [videoUseDefaultDuration, setVideoUseDefaultDuration] = useState(true);
+  const [videoDurationMin, setVideoDurationMin] = useState(2);
+  const [videoJobStatus, setVideoJobStatus] = useState<{ status: string; progressPct: number } | null>(null);
   const [loadingAction, setLoadingAction] = useState(false);
 
   // Progress & notes
@@ -304,7 +308,7 @@ export default function SyllabusLearnWorkspacePage() {
 
   async function handleActionTab(tab: LearnTab) {
     setActiveTab(tab);
-    if (!currentItem || tab === 'explanation' || tab === 'diagrams' || tab === 'notes' || tab === 'pyq') return;
+    if (!currentItem || tab === 'explanation' || tab === 'diagrams' || tab === 'notes' || tab === 'pyq' || tab === 'animation') return;
     const actionType = tab === 'quiz' ? 'quiz' : tab === 'flashcards' ? 'flashcards' : tab === 'mindmap' ? 'mindmap' : 'animation';
 
     if (
@@ -395,6 +399,53 @@ export default function SyllabusLearnWorkspacePage() {
       setError(err.message || 'Failed to generate check questions');
     } finally {
       setCheckLoading(false);
+    }
+  }
+
+  async function handleGenerateSubtopicHdVideo(e: React.FormEvent) {
+    e.preventDefault();
+    if (!currentItem) return;
+    try {
+      setError('');
+      setLoadingAction(true);
+      setVideoJobStatus({ status: 'queued', progressPct: 5 });
+
+      const form = new FormData();
+      form.append('subject', syllabus?.subjectName || 'Course');
+      form.append('topic', currentItem.subtopicTitle);
+      form.append('chapter', currentItem.topicTitle);
+      form.append(
+        'userPrompt',
+        videoPrompt.trim() ||
+          `Explain ${currentItem.subtopicTitle} (${currentItem.topicTitle}) clearly using textbook diagrams, step-by-step flowcharts, and board notes.`
+      );
+      form.append('useDefaultDuration', String(videoUseDefaultDuration));
+      form.append('durationMinutes', String(videoDurationMin));
+      form.append('language', language);
+
+      const { job } = await apiFetch<{ job: any }>('/videos/jobs', {
+        method: 'POST',
+        body: form,
+      });
+
+      let activeJob = job;
+      for (let i = 0; i < 35; i++) {
+        setVideoJobStatus({ status: activeJob.status, progressPct: activeJob.progressPct || 10 });
+        if (activeJob.status === 'completed' && activeJob.timeline) {
+          setVideoData(activeJob.timeline);
+          break;
+        }
+        if (activeJob.status === 'failed') {
+          throw new Error(activeJob.errorMessage || 'Video generation failed.');
+        }
+        await new Promise((r) => setTimeout(r, 1200));
+        const polled = await apiFetch<{ job: any }>(`/videos/jobs/${activeJob._id}`);
+        activeJob = polled.job;
+      }
+    } catch (err: any) {
+      setError(err.message || 'Failed to generate HD video');
+    } finally {
+      setLoadingAction(false);
     }
   }
 
@@ -1571,18 +1622,80 @@ export default function SyllabusLearnWorkspacePage() {
                     ) : null
                   )}
 
-                  {/* TAB: ANIMATION */}
+                  {/* TAB: ANIMATION (1080p HD Video Generator) */}
                   {activeTab === 'animation' && (
-                    loadingAction ? (
-                      <LoadingCard message="Rendering Animation Explainer..." />
-                    ) : videoData ? (
-                      <VideoOverviewPlayer
-                        video={videoData}
-                        stylePreset="chalkboard"
-                        initialSceneIdx={lastSceneMap[currentItem.subtopicId] || 0}
-                        onSceneChange={handleAnimationSceneChange}
-                      />
-                    ) : null
+                    <div className="space-y-4">
+                      <form onSubmit={handleGenerateSubtopicHdVideo} className="glass-card p-5 space-y-3">
+                        <div className="text-xs font-bold text-orange-300 uppercase tracking-wide">
+                          Generate 1080p HD Educational Video — {currentItem.subtopicTitle}
+                        </div>
+                        <textarea
+                          rows={2}
+                          value={videoPrompt}
+                          onChange={(e) => setVideoPrompt(e.target.value)}
+                          placeholder={`Describe how you want ${currentItem.subtopicTitle} explained (e.g., use textbook diagram + draw flowchart block by block)...`}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-700 text-xs"
+                        />
+                        <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <label className="flex items-center gap-2 font-semibold text-slate-200 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={videoUseDefaultDuration}
+                                onChange={(e) => setVideoUseDefaultDuration(e.target.checked)}
+                                className="accent-orange-500 w-4 h-4"
+                              />
+                              Use default duration
+                            </label>
+                            {!videoUseDefaultDuration && (
+                              <div className="flex items-center gap-1">
+                                {[2, 5, 10].map((m) => (
+                                  <button
+                                    key={m}
+                                    type="button"
+                                    onClick={() => setVideoDurationMin(m)}
+                                    className={`px-2 py-0.5 rounded-md border font-bold cursor-pointer ${
+                                      videoDurationMin === m
+                                        ? 'bg-orange-500/20 border-orange-500 text-orange-300'
+                                        : 'border-slate-700 text-slate-300'
+                                    }`}
+                                  >
+                                    {m}m
+                                  </button>
+                                ))}
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={30}
+                                  value={videoDurationMin}
+                                  onChange={(e) => setVideoDurationMin(Math.max(1, Math.min(30, Number(e.target.value) || 2)))}
+                                  className="w-14 px-2 py-0.5 rounded-md border border-slate-700 text-xs"
+                                />
+                              </div>
+                            )}
+                          </div>
+                          <button
+                            type="submit"
+                            disabled={loadingAction}
+                            className="btn-primary px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer"
+                          >
+                            {loadingAction
+                              ? `Generating (${videoJobStatus?.status || 'queued'} ${videoJobStatus?.progressPct || 0}%)...`
+                              : 'Generate HD Video'}
+                          </button>
+                        </div>
+                      </form>
+
+                      {loadingAction ? (
+                        <LoadingCard message={`Planning scenes & resolving textbook diagrams (${videoJobStatus?.progressPct || 0}%)...`} />
+                      ) : videoData ? (
+                        <VideoOverviewPlayer
+                          video={videoData}
+                          initialSceneIdx={lastSceneMap[currentItem.subtopicId] || 0}
+                          onSceneChange={handleAnimationSceneChange}
+                        />
+                      ) : null}
+                    </div>
                   )}
 
                   {/* Personal Saved Notes + Prev/Next Subtopic */}
