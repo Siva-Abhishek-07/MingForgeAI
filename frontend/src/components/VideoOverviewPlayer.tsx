@@ -94,6 +94,10 @@ function drawPerson(
     isSpeaking,
     blink,
     pointAngle = -0.3,
+    headTilt = 0,
+    leftArmAngle = 0.25,
+    hasPointer = false,
+    pointerColor = '#facc15',
     isChild = false,
   }: {
     x: number;
@@ -105,6 +109,10 @@ function drawPerson(
     isSpeaking: boolean;
     blink: boolean;
     pointAngle?: number;
+    headTilt?: number;
+    leftArmAngle?: number;
+    hasPointer?: boolean;
+    pointerColor?: string;
     isChild?: boolean;
   }
 ) {
@@ -112,13 +120,58 @@ function drawPerson(
   ctx.translate(x, y);
   ctx.scale(scale, scale);
 
+  // Subtle drop shadow under character
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+  ctx.beginPath();
+  ctx.ellipse(0, isChild ? 72 : 84, 28, 7, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Legs (subtle walking stance)
+  ctx.strokeStyle = '#1e293b';
+  ctx.lineWidth = 10;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-10, isChild ? 58 : 70);
+  ctx.lineTo(-13, isChild ? 70 : 82);
+  ctx.moveTo(10, isChild ? 58 : 70);
+  ctx.lineTo(13, isChild ? 70 : 82);
+  ctx.stroke();
+
+  // Back / Left arm
+  ctx.save();
+  ctx.translate(-18, 28);
+  ctx.rotate(leftArmAngle);
+  ctx.strokeStyle = shirtColor;
+  ctx.lineWidth = 9;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(-10, 26);
+  ctx.stroke();
+  ctx.fillStyle = skinColor;
+  ctx.beginPath();
+  ctx.arc(-11, 29, 5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
   // Torso / shirt
   ctx.fillStyle = shirtColor;
   ctx.beginPath();
-  ctx.roundRect(-24, 18, 48, isChild ? 46 : 58, 14);
+  ctx.roundRect(-24, 18, 48, isChild ? 44 : 56, 14);
   ctx.fill();
 
-  // Pointing arm
+  // White collar accent for teacher
+  if (!isChild) {
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath();
+    ctx.moveTo(-10, 18);
+    ctx.lineTo(0, 28);
+    ctx.lineTo(10, 18);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Pointing arm + optional pointer stick
   ctx.save();
   ctx.translate(18, 28);
   ctx.rotate(pointAngle);
@@ -129,23 +182,40 @@ function drawPerson(
   ctx.moveTo(0, 0);
   ctx.lineTo(38, -8);
   ctx.stroke();
-  // Hand
   ctx.fillStyle = skinColor;
   ctx.beginPath();
   ctx.arc(41, -9, 6, 0, Math.PI * 2);
   ctx.fill();
+
+  if (hasPointer) {
+    ctx.strokeStyle = '#d97706';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(43, -10);
+    ctx.lineTo(84, -20);
+    ctx.stroke();
+
+    ctx.fillStyle = pointerColor;
+    ctx.beginPath();
+    ctx.arc(86, -21, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.restore();
 
-  // Head
+  // Head with natural tilt
+  ctx.save();
+  ctx.translate(0, -6);
+  ctx.rotate(headTilt);
+
   ctx.fillStyle = skinColor;
   ctx.beginPath();
-  ctx.arc(0, -6, isChild ? 20 : 23, 0, Math.PI * 2);
+  ctx.arc(0, 0, isChild ? 20 : 23, 0, Math.PI * 2);
   ctx.fill();
 
   // Hair
   ctx.fillStyle = hairColor;
   ctx.beginPath();
-  ctx.arc(0, -12, isChild ? 20 : 23, Math.PI, 0);
+  ctx.arc(0, -6, isChild ? 20 : 23, Math.PI, 0);
   ctx.fill();
 
   // Eyes
@@ -154,15 +224,15 @@ function drawPerson(
     ctx.lineWidth = 2;
     ctx.strokeStyle = '#0f172a';
     ctx.beginPath();
-    ctx.moveTo(-10, -8);
-    ctx.lineTo(-4, -8);
-    ctx.moveTo(4, -8);
-    ctx.lineTo(10, -8);
+    ctx.moveTo(-10, -2);
+    ctx.lineTo(-4, -2);
+    ctx.moveTo(4, -2);
+    ctx.lineTo(10, -2);
     ctx.stroke();
   } else {
     ctx.beginPath();
-    ctx.arc(-7, -8, 2.6, 0, Math.PI * 2);
-    ctx.arc(7, -8, 2.6, 0, Math.PI * 2);
+    ctx.arc(-7, -2, 2.7, 0, Math.PI * 2);
+    ctx.arc(7, -2, 2.7, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -170,15 +240,16 @@ function drawPerson(
   ctx.fillStyle = '#9f1239';
   if (isSpeaking) {
     ctx.beginPath();
-    ctx.ellipse(0, 3, 5.5, 4.2, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 9, 5.5, 4.4, 0, 0, Math.PI * 2);
     ctx.fill();
   } else {
     ctx.strokeStyle = '#7c2d12';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(0, 1, 5, 0.1 * Math.PI, 0.9 * Math.PI);
+    ctx.arc(0, 7, 5, 0.1 * Math.PI, 0.9 * Math.PI);
     ctx.stroke();
   }
+  ctx.restore();
 
   ctx.restore();
 }
@@ -372,13 +443,28 @@ export function VideoOverviewPlayer({
       ctx.fillRect(0, 0, w, h);
     }
 
-    // 2. Real-Life Characters!
-    const pointAngle = -0.35 + Math.sin(elapsedInScene * 2.5) * 0.12;
+    // 2. Real-Life Moving Characters + Ambient Particles!
+    for (let p = 0; p < 16; p++) {
+      const px = ((p * 97 + elapsedInScene * (12 + (p % 4) * 5)) % w);
+      const py = ((p * 61 + Math.sin(elapsedInScene + p) * 14) % h);
+      ctx.fillStyle = stylePreset === 'editorial' ? 'rgba(234,88,12,0.12)' : 'rgba(255,255,255,0.12)';
+      ctx.beginPath();
+      ctx.arc(px, py, 2 + (p % 2), 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const walkCycle = playing ? elapsedInScene * 2.2 : 0.4;
+    const teacherGlideX = 88 + Math.sin(walkCycle * 0.6) * 24;
+    const walkBob = playing ? Math.abs(Math.sin(walkCycle * 2.2)) * 4 : 0;
+    const headTilt = Math.sin(elapsedInScene * 2.1) * 0.06;
+    const leftArmAngle = 0.2 + Math.sin(elapsedInScene * 2.8) * 0.18;
+    const pointAngle = -0.35 + (activeNodeIdx * 0.12) + Math.sin(elapsedInScene * 3.2) * 0.1;
+
     if (stylePreset === 'editorial') {
-      // Mentor explaining to a child/student
+      // Mentor moving & explaining to a nodding child/student
       drawPerson(ctx, {
-        x: 90,
-        y: 235,
+        x: teacherGlideX - 10,
+        y: 228 - walkBob,
         scale: 1.05,
         shirtColor: '#ea580c',
         skinColor: '#f1c27d',
@@ -386,31 +472,40 @@ export function VideoOverviewPlayer({
         isSpeaking: mouthOpen,
         blink,
         pointAngle,
+        headTilt,
+        leftArmAngle,
+        hasPointer: true,
+        pointerColor: '#7e22ce',
       });
       drawPerson(ctx, {
-        x: 170,
-        y: 255,
+        x: 168,
+        y: 248,
         scale: 0.85,
         shirtColor: '#7e22ce',
         skinColor: '#f1c27d',
         hairColor: '#334155',
         isSpeaking: false,
         blink,
-        pointAngle: 0.3,
+        pointAngle: 0.35,
+        headTilt: Math.sin(elapsedInScene * 1.8) * 0.08,
         isChild: true,
       });
     } else {
-      // Teacher standing at blackboard / AI stage
+      // Teacher walking & gesturing at blackboard / AI stage
       drawPerson(ctx, {
-        x: 95,
-        y: 235,
-        scale: 1.15,
+        x: teacherGlideX,
+        y: 228 - walkBob,
+        scale: 1.12,
         shirtColor: stylePreset === 'chalkboard' ? '#0284c7' : '#f97316',
         skinColor: '#f1c27d',
         hairColor: '#1e293b',
         isSpeaking: mouthOpen,
         blink,
         pointAngle,
+        headTilt,
+        leftArmAngle,
+        hasPointer: true,
+        pointerColor: theme.accent,
       });
     }
 
