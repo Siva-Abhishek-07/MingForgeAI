@@ -87,6 +87,7 @@ async function planScriptAndScenes({
   useDefaultDuration,
   language,
   hasDiagramAssets,
+  textbookContext = '',
 }) {
   const targetMinutes = useDefaultDuration ? 2 : Math.max(1, Math.min(30, Number(durationMinutes) || 2));
   const sceneCount = targetMinutes >= 10 ? 10 : targetMinutes >= 5 ? 7 : 5;
@@ -95,24 +96,33 @@ async function planScriptAndScenes({
   if (isAnyAiConfigured()) {
     try {
       const prompt = `You are MindForge AI's Educational Video Director & Script Planner (1080p 16:9).
-Create a clear, engaging video lesson plan in ${language} based on the user's instructions:
-- User Prompt: "${userPrompt}"
+
+USER'S EXACT VIDEO INSTRUCTIONS (HIGHEST PRIORITY — FOLLOW THESE FAITHFULLY):
+"${userPrompt}"
+
+LESSON CONTEXT:
 - Subject: ${subject || 'General'}
 - Topic / Chapter: ${topic}${chapter ? ` (${chapter})` : ''}
+- Language: ${language}
 - Target Duration: ${targetMinutes} minute(s) (${sceneCount} scenes)
-- Textbook Diagram Assets Available: ${hasDiagramAssets ? 'YES (include 1-2 "textbook_diagram" scenes where appropriate)' : 'NO (use "animated_flowchart" and "board_teacher" only)'}
+- Textbook Diagram Assets Available: ${hasDiagramAssets ? 'YES (include "textbook_diagram" scenes if helpful or requested)' : 'NO (use "animated_flowchart" and "board_teacher" only)'}
+${textbookContext ? `\nAPPROVED TEXTBOOK PASSAGES:\n${textbookContext}` : ''}
 
 STRICT ORCHESTRATION RULES:
-1. Every scene MUST have "sceneType": "textbook_diagram" | "animated_flowchart" | "board_teacher".
-2. For "board_teacher" scenes:
-   - Include "noteGroups": 2 to 3 sequential groups. Each group has { "points": ["Short board line 1", "Short board line 2"], "narrationSegment": "What the teacher says while pausing after writing these points" }.
-   - The teacher writes group 1, pauses to explain it, then writes group 2, pauses to explain it.
-3. For "animated_flowchart" scenes:
+1. Follow the USER'S EXACT VIDEO INSTRUCTIONS above above all else:
+   - If the user asks for a specific teaching style, analogy, story, comparison, numerical problem, or step-by-step focus, make EVERY scene directly fulfill that request!
+   - If the user asks for a flowchart/workflow, use "animated_flowchart" scenes.
+   - If the user asks for board notes/derivation/theory explanation, use "board_teacher" scenes.
+2. Every scene MUST have "sceneType": "textbook_diagram" | "animated_flowchart" | "board_teacher".
+3. For "board_teacher" scenes:
+   - Include "noteGroups": 2 to 3 sequential groups. Each group has { "points": ["Short board line 1", "Short board line 2"], "narrationSegment": "Exact spoken explanation of ONLY these points" }.
+   - Keep each "narrationSegment" tightly matched to its "points" so the board and voice stay 100% in sync!
+4. For "animated_flowchart" scenes:
    - NEVER dump the whole flowchart at once!
-   - Include "flowBlocks": 3 to 5 sequential blocks. Each block has { "id": "b1", "label": "Short block title", "detail": "2-5 word subtext", "narrationSegment": "What the teacher says while drawing and explaining THIS single block" }.
-4. For "textbook_diagram" scenes (only if diagrams are available):
+   - Include "flowBlocks": 3 to 5 sequential blocks. Each block has { "id": "b1", "label": "Short block title", "detail": "2-5 word subtext", "narrationSegment": "Exact spoken explanation of ONLY this block" }.
+5. For "textbook_diagram" scenes (only if diagrams are available):
    - Include "calloutLabel": "Key area to highlight", "panZoomFocus": "center | top | bottom | left | right", and "narration": "Clear explanation of the textbook figure".
-5. Keep narration natural, spoken, beginner-friendly, and free of markdown symbols.
+6. Keep narration natural, spoken, beginner-friendly, and free of markdown symbols.
 
 Return ONLY valid JSON:
 {
@@ -139,7 +149,7 @@ Return ONLY valid JSON:
       const response = await generateWithTimeout({
         contents: prompt,
         config: { responseMimeType: 'application/json' },
-        timeoutMs: 32000,
+        timeoutMs: 45000,
       });
 
       const parsed = safeParseJson(response.text);
@@ -350,6 +360,16 @@ async function runVideoPipelineJob(jobId) {
     job.progressPct = 20;
     await job.save();
 
+    const knowledge = await searchApprovedTextbooks({
+      subject: job.subject,
+      topic: `${job.topic} ${job.chapter}`.trim(),
+      subtopic: job.topic,
+      limit: 4,
+    }).catch(() => ({ passages: [] }));
+    const textbookContext = (knowledge.passages || [])
+      .map((p) => `[${p.bookTitle}, p.${p.pageNumber}]: ${p.excerpt.slice(0, 350)}`)
+      .join('\n');
+
     const hasUploaded = Array.isArray(job.uploadedAssets) && job.uploadedAssets.length > 0;
     const planned = await planScriptAndScenes({
       userPrompt: job.userPrompt,
@@ -359,7 +379,8 @@ async function runVideoPipelineJob(jobId) {
       durationMinutes: job.durationMinutes,
       useDefaultDuration: job.useDefaultDuration,
       language: job.language,
-      hasDiagramAssets: hasUploaded || Boolean(job.subject),
+      hasDiagramAssets: hasUploaded || (knowledge.passages && knowledge.passages.length > 0),
+      textbookContext,
     });
 
     job.status = 'resolving_assets';
