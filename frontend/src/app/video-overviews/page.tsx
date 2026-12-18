@@ -22,7 +22,7 @@ export default function VideoOverviewsPage() {
   const [assets, setAssets] = useState<File[]>([]);
 
   const [generating, setGenerating] = useState(false);
-  const [jobStatus, setJobStatus] = useState<{ status: string; progressPct: number } | null>(null);
+  const [jobStatus, setJobStatus] = useState<{ status: string; stageLabel?: string; progressPct: number } | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
@@ -65,13 +65,13 @@ export default function VideoOverviewsPage() {
       setError('');
       setInfo('');
       setGenerating(true);
-      setJobStatus({ status: 'queued', progressPct: 5 });
+      setJobStatus({ status: 'queued', stageLabel: 'Queued', progressPct: 5 });
 
       const form = new FormData();
       form.append('subject', subject.trim() || 'General');
       form.append('topic', topic.trim() || userPrompt.trim().slice(0, 80));
       form.append('chapter', chapter.trim());
-      form.append('userPrompt', userPrompt.trim() || `Explain ${topic.trim()} step by step`);
+      form.append('userPrompt', userPrompt.trim() || `Explain ${topic.trim()} using the approved textbook`);
       form.append('useDefaultDuration', String(useDefaultDuration));
       form.append('durationMinutes', String(durationMinutes));
       form.append('language', language);
@@ -84,8 +84,12 @@ export default function VideoOverviewsPage() {
 
       // Poll job status until completed or failed
       let activeJob = job;
-      for (let attempt = 0; attempt < 35; attempt++) {
-        setJobStatus({ status: activeJob.status, progressPct: activeJob.progressPct || 10 });
+      for (let attempt = 0; attempt < 45; attempt++) {
+        setJobStatus({
+          status: activeJob.status,
+          stageLabel: activeJob.stageLabel || activeJob.status.replace(/_/g, ' '),
+          progressPct: activeJob.progressPct || 10,
+        });
         if (activeJob.status === 'completed' && activeJob.timeline) {
           setCurrentVideo(activeJob.timeline);
           setInfo('1080p HD Video lesson planned and ready! Press Play or Download WebM.');
@@ -280,7 +284,7 @@ export default function VideoOverviewsPage() {
               className="btn-primary px-5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2"
             >
               <Sparkles className="w-4 h-4" />
-              {generating ? `Generating (${jobStatus?.status || 'queued'} ${jobStatus?.progressPct || 0}%)...` : 'Generate HD Video'}
+              {generating ? `${(jobStatus as any)?.stageLabel || jobStatus?.status || 'Queued'} (${jobStatus?.progressPct || 0}%)...` : 'Generate HD Video'}
             </button>
           </div>
         </form>
@@ -288,7 +292,7 @@ export default function VideoOverviewsPage() {
         {jobStatus && generating && (
           <div className="glass-card p-4 space-y-2 text-xs">
             <div className="flex justify-between font-bold text-orange-300 uppercase">
-              <span>Pipeline Stage: {jobStatus.status.replace(/_/g, ' ')}</span>
+              <span>{(jobStatus as any).stageLabel || jobStatus.status.replace(/_/g, ' ')}</span>
               <span>{jobStatus.progressPct}%</span>
             </div>
             <div className="h-2 rounded-full bg-slate-800 overflow-hidden">

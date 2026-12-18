@@ -408,16 +408,27 @@ export default function SyllabusLearnWorkspacePage() {
     try {
       setError('');
       setLoadingAction(true);
-      setVideoJobStatus({ status: 'queued', progressPct: 5 });
+      setVideoJobStatus({ status: 'queued', stageLabel: 'Queued', progressPct: 5 } as any);
 
       const form = new FormData();
+      form.append('syllabusId', syllabusId);
       form.append('subject', syllabus?.subjectName || 'Course');
       form.append('topic', currentItem.subtopicTitle);
       form.append('chapter', currentItem.topicTitle);
+      const prefBooks: string[] = [];
+      if (syllabus?.selectedTextbook?.title) prefBooks.push(syllabus.selectedTextbook.title);
+      if (Array.isArray(syllabus?.textbooks)) {
+        syllabus.textbooks.forEach((b: any) => {
+          if (b?.title && !prefBooks.includes(b.title)) prefBooks.push(b.title);
+        });
+      }
+      if (prefBooks.length > 0) {
+        form.append('preferredBooks', JSON.stringify(prefBooks));
+      }
       form.append(
         'userPrompt',
         videoPrompt.trim() ||
-          `Explain ${currentItem.subtopicTitle} (${currentItem.topicTitle}) clearly using textbook diagrams, step-by-step flowcharts, and board notes.`
+          `Explain ${currentItem.subtopicTitle} (${currentItem.topicTitle}) using the approved textbook diagrams, step-by-step flowcharts, and board notes.`
       );
       form.append('useDefaultDuration', String(videoUseDefaultDuration));
       form.append('durationMinutes', String(videoDurationMin));
@@ -429,8 +440,12 @@ export default function SyllabusLearnWorkspacePage() {
       });
 
       let activeJob = job;
-      for (let i = 0; i < 35; i++) {
-        setVideoJobStatus({ status: activeJob.status, progressPct: activeJob.progressPct || 10 });
+      for (let i = 0; i < 45; i++) {
+        setVideoJobStatus({
+          status: activeJob.status,
+          stageLabel: activeJob.stageLabel || activeJob.status.replace(/_/g, ' '),
+          progressPct: activeJob.progressPct || 10,
+        } as any);
         if (activeJob.status === 'completed' && activeJob.timeline) {
           setVideoData(activeJob.timeline);
           break;
@@ -1680,14 +1695,14 @@ export default function SyllabusLearnWorkspacePage() {
                             className="btn-primary px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer"
                           >
                             {loadingAction
-                              ? `Generating (${videoJobStatus?.status || 'queued'} ${videoJobStatus?.progressPct || 0}%)...`
-                              : 'Generate HD Video'}
+                              ? `${(videoJobStatus as any)?.stageLabel || videoJobStatus?.status || 'Queued'} (${videoJobStatus?.progressPct || 0}%)...`
+                              : 'Generate Animated Video'}
                           </button>
                         </div>
                       </form>
 
                       {loadingAction ? (
-                        <LoadingCard message={`Planning scenes & resolving textbook diagrams (${videoJobStatus?.progressPct || 0}%)...`} />
+                        <LoadingCard message={`${(videoJobStatus as any)?.stageLabel || 'Planning scenes & resolving textbook diagrams'} (${videoJobStatus?.progressPct || 0}%)...`} />
                       ) : videoData ? (
                         <VideoOverviewPlayer
                           video={videoData}

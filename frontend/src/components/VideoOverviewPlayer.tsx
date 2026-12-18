@@ -2,12 +2,18 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  BookOpen,
   Captions,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Download,
+  FileText,
   Maximize2,
   Pause,
   Play,
   RotateCcw,
+  ShieldAlert,
   SkipBack,
   SkipForward,
   Video,
@@ -45,19 +51,28 @@ export interface FlowBlock {
 }
 
 export interface VideoScene {
+  sceneNumber?: number;
   sceneType?: 'textbook_diagram' | 'animated_flowchart' | 'board_teacher' | string;
   sceneTitle: string;
   narration: string;
   captions: string;
+  subtitleText?: string;
   duration: number;
   noteGroups?: NoteGroup[];
   flowBlocks?: FlowBlock[];
   calloutLabel?: string;
   panZoomFocus?: string;
+  chapterReference?: string;
+  pageReference?: string;
+  supportingPassageIds?: string[];
+  assetUrl?: string;
+  assetSource?: string;
   diagramAsset?: {
     assetUrl: string;
     caption?: string;
     bookTitle?: string;
+    edition?: string;
+    chapterTitle?: string;
     pageNumber?: number | null;
   };
 }
@@ -69,6 +84,20 @@ export interface VideoOverviewData {
   level?: string;
   durationMinutes: number;
   language: string;
+  verificationStatus?: 'Textbook verified' | 'Partially verified' | 'Not verified' | string;
+  verificationSummary?: string;
+  matchedBook?: {
+    title?: string;
+    bookTitle?: string;
+    edition?: string;
+    authors?: string[];
+  } | null;
+  sourceReferences?: Array<{
+    bookTitle?: string;
+    edition?: string;
+    chapterReference?: string;
+    pageReference?: string;
+  }>;
   scenes: VideoScene[];
 }
 
@@ -192,6 +221,7 @@ export function VideoOverviewPlayer({
   const [volume, setVolume] = useState(0.9);
   const [showCaptions, setShowCaptions] = useState(true);
   const [recording, setRecording] = useState(false);
+  const [showSourcesDrawer, setShowSourcesDrawer] = useState(false);
   const [, setAssetsLoadedTick] = useState(0);
 
   const currentScene = scenes[sceneIdx];
@@ -621,9 +651,46 @@ export function VideoOverviewPlayer({
   }
 
   const totalProgress = ((sceneIdx + elapsedInScene / sceneDuration) / Math.max(1, scenes.length)) * 100;
+  const vStatus = video.verificationStatus || 'Not verified';
+  const isVerified = vStatus.toLowerCase() === 'textbook verified';
+  const isPartial = vStatus.toLowerCase() === 'partially verified';
 
   return (
     <div ref={containerRef} className="glass-card overflow-hidden">
+      {/* Textbook Verification & Matched Book Header */}
+      <div className="px-4 py-2.5 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-bold border ${
+              isVerified
+                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                : isPartial
+                ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                : 'bg-slate-700/40 border-slate-600 text-slate-300'
+            }`}
+          >
+            {isVerified ? <CheckCircle2 className="w-3.5 h-3.5" /> : <ShieldAlert className="w-3.5 h-3.5" />}
+            {vStatus}
+          </span>
+          {(video.matchedBook?.title || video.matchedBook?.bookTitle) && (
+            <span className="inline-flex items-center gap-1.5 text-slate-300 font-medium">
+              <BookOpen className="w-3.5 h-3.5 text-orange-400" />
+              {video.matchedBook.title || video.matchedBook.bookTitle}
+              {video.matchedBook.edition ? ` (${video.matchedBook.edition})` : ''}
+            </span>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowSourcesDrawer((s) => !s)}
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-700 hover:border-orange-400 text-slate-300 font-semibold cursor-pointer"
+        >
+          <FileText className="w-3.5 h-3.5 text-orange-400" />
+          Sources & Transcript
+          {showSourcesDrawer ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+        </button>
+      </div>
+
       <div className="relative bg-black">
         <canvas ref={canvasRef} width={1920} height={1080} className="w-full aspect-video block" />
         <span className="absolute top-3 right-3 px-2.5 py-1 rounded-md bg-black/70 border border-slate-700 text-[10px] font-bold text-orange-300 flex items-center gap-1">
@@ -775,6 +842,43 @@ export function VideoOverviewPlayer({
           </button>
         </div>
       </div>
+
+      {showSourcesDrawer && (
+        <div className="border-t border-slate-800/80 p-4 space-y-3 text-xs bg-slate-900/40">
+          {video.verificationSummary && (
+            <div className="text-slate-300 font-medium">{video.verificationSummary}</div>
+          )}
+          <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+            {scenes.map((sc, idx) => (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => {
+                  setSceneIdx(idx);
+                  setBeatIdx(0);
+                  setElapsedInScene(0);
+                }}
+                className={`w-full text-left p-3 rounded-xl border transition cursor-pointer ${
+                  idx === sceneIdx
+                    ? 'border-orange-500/60 bg-orange-500/10'
+                    : 'border-slate-800 hover:border-slate-700 bg-slate-900/50'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 font-bold text-slate-200">
+                  <span>
+                    Scene {sc.sceneNumber || idx + 1}: {sc.sceneTitle}
+                  </span>
+                  <span className="text-[11px] font-normal text-orange-300">
+                    {[sc.chapterReference, sc.pageReference].filter(Boolean).join(' • ') ||
+                      (sc.diagramAsset?.pageNumber ? `Page ${sc.diagramAsset.pageNumber}` : 'General')}
+                  </span>
+                </div>
+                <p className="mt-1 text-slate-400 leading-relaxed">{sc.narration}</p>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

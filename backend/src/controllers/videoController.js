@@ -127,6 +127,8 @@ async function createVideoJob(req, res, next) {
       subject = 'General',
       topic = '',
       chapter = '',
+      syllabusId = null,
+      preferredBooks = [],
       userPrompt = '',
       useDefaultDuration = 'true',
       durationMinutes = 2,
@@ -142,19 +144,33 @@ async function createVideoJob(req, res, next) {
     const defaultDur = useDefaultDuration === true || useDefaultDuration === 'true';
     const safeDur = defaultDur ? 2 : Math.max(1, Math.min(30, Number(durationMinutes) || 2));
     const safeLang = ['English', 'Telugu', 'Hindi'].includes(language) ? language : 'English';
+    let parsedPreferred = [];
+    if (Array.isArray(preferredBooks)) {
+      parsedPreferred = preferredBooks.map(String).filter(Boolean);
+    } else if (typeof preferredBooks === 'string' && preferredBooks.trim()) {
+      try {
+        const j = JSON.parse(preferredBooks);
+        parsedPreferred = Array.isArray(j) ? j.map(String).filter(Boolean) : [preferredBooks.trim()];
+      } catch {
+        parsedPreferred = preferredBooks.split(',').map((s) => s.trim()).filter(Boolean);
+      }
+    }
 
     const uploadedAssets = req.files?.length ? await storeUploadedVideoAssets(req.files) : [];
 
     const job = await VideoJob.create({
       userId: req.user._id,
+      syllabusId: syllabusId || null,
       subject: String(subject || 'General').trim(),
       topic: cleanTopic,
       chapter: String(chapter || '').trim(),
-      userPrompt: cleanPrompt || `Explain ${cleanTopic} clearly`,
+      preferredBooks: parsedPreferred,
+      userPrompt: cleanPrompt || `Explain ${cleanTopic} using the approved textbook`,
       useDefaultDuration: defaultDur,
       durationMinutes: safeDur,
       language: safeLang,
       status: 'queued',
+      stageLabel: 'Queued',
       progressPct: 5,
       uploadedAssets,
     });
