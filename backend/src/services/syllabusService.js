@@ -328,15 +328,10 @@ async function fetchOnlineTextbookContext(bookTitle, author = '', subjectName = 
   try {
     const gbUrl = `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(query)}&maxResults=2`;
     const olUrl = `https://openlibrary.org/search.json?q=${encodeURIComponent(query)}&limit=2`;
-    const ghUrl = `https://api.github.com/search/repositories?q=${encodeURIComponent(`${cleanTitle} ${subjectName}`)}&per_page=2`;
 
-    const [gbRes, olRes, ghRes] = await Promise.allSettled([
+    const [gbRes, olRes] = await Promise.allSettled([
       fetch(gbUrl, { signal: controller.signal }),
       fetch(olUrl, { signal: controller.signal }),
-      fetch(ghUrl, {
-        signal: controller.signal,
-        headers: { 'User-Agent': 'MindForgeAI-Hackathon' },
-      }),
     ]);
 
     const sourcesUsed = [];
@@ -369,18 +364,6 @@ async function fetchOnlineTextbookContext(bookTitle, author = '', subjectName = 
         }
         if (Array.isArray(doc.subject)) {
           topics.push(...doc.subject.slice(0, 6));
-        }
-      }
-    }
-
-    if (ghRes.status === 'fulfilled' && ghRes.value.ok) {
-      const data = await ghRes.value.json();
-      const repo = data.items?.[0];
-      if (repo) {
-        sourcesUsed.push('GitHub');
-        if (!sourceUrl && repo.html_url) sourceUrl = repo.html_url;
-        if (repo.description) {
-          snippets.push(`GitHub notes (${repo.full_name}): ${String(repo.description).slice(0, 240)}`);
         }
       }
     }
