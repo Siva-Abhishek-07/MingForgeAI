@@ -26,7 +26,12 @@ async function generateOrAdaptStudyPlan(userId, adaptationReason = 'Personalized
   const user = await User.findById(userId);
   if (!user) throw new Error('User not found');
 
-  const concepts = await Concept.find({}).populate('subjectId', 'name').lean();
+  const Subject = require('../models/Subject');
+  const subjectFilter = user.isDemo ? { $or: [{ userId }, { isDemo: true }] } : { userId };
+  const userSubjects = await Subject.find(subjectFilter).select('_id').lean();
+  const allowedSubjectIds = userSubjects.map((s) => s._id);
+
+  const concepts = await Concept.find({ subjectId: { $in: allowedSubjectIds } }).populate('subjectId', 'name').lean();
   const masteries = await TopicMastery.find({ userId }).lean();
   const misconceptions = await Misconception.find({ userId, status: 'active' }).lean();
   const materials = await StudyMaterial.find({ userId }).lean();

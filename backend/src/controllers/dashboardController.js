@@ -11,13 +11,16 @@ async function getStudentDashboard(req, res, next) {
   try {
     const userId = req.user._id;
 
+    const materialFilter = req.user.isDemo ? { $or: [{ userId }, { isDemo: true }] } : { userId };
+    const subjectFilter = req.user.isDemo ? { $or: [{ userId }, { isDemo: true }] } : { userId };
+
     const [masteries, quizzes, misconceptions, plan, userMaterials, userSubjects, concepts] = await Promise.all([
       TopicMastery.find({ userId }).populate('subjectId', 'name color').lean(),
       QuizAttempt.find({ userId, status: 'completed' }).sort({ completedAt: -1 }).limit(10).lean(),
       Misconception.find({ userId, status: 'active' }).sort({ priorityScore: -1 }).limit(6).lean(),
       StudyPlan.findOne({ userId }).lean(),
-      StudyMaterial.find({ $or: [{ userId }, { isDemo: true }] }).lean(),
-      Subject.find({ $or: [{ userId }, { isDemo: true }] }).lean(),
+      StudyMaterial.find(materialFilter).lean(),
+      Subject.find(subjectFilter).lean(),
       Concept.find({}).lean(),
     ]);
 

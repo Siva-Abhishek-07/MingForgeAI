@@ -17,7 +17,10 @@ async function uploadMaterial(req, res, next) {
     }
 
     const escapedSubject = subjectName.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    let subject = await Subject.findOne({ name: new RegExp(`^${escapedSubject}$`, 'i') });
+    let subject = await Subject.findOne({
+      userId: req.user._id,
+      name: new RegExp(`^${escapedSubject}$`, 'i'),
+    });
     if (!subject) {
       subject = await Subject.create({
         name: subjectName.trim(),
@@ -81,9 +84,10 @@ async function uploadMaterial(req, res, next) {
 
 async function getMaterials(req, res, next) {
   try {
-    const materials = await StudyMaterial.find({
-      $or: [{ userId: req.user._id }, { isDemo: true }],
-    })
+    const filter = req.user.isDemo
+      ? { $or: [{ userId: req.user._id }, { isDemo: true }] }
+      : { userId: req.user._id };
+    const materials = await StudyMaterial.find(filter)
       .sort({ createdAt: -1 })
       .lean();
     res.json({ materials });
@@ -127,8 +131,11 @@ async function deleteMaterial(req, res, next) {
 
 async function getSubjectsAndConcepts(req, res, next) {
   try {
+    const subjectFilter = req.user.isDemo
+      ? { $or: [{ userId: req.user._id }, { isDemo: true }] }
+      : { userId: req.user._id };
     const [rawSubjects, rawConcepts] = await Promise.all([
-      Subject.find({ $or: [{ userId: req.user._id }, { isDemo: true }] }).lean(),
+      Subject.find(subjectFilter).lean(),
       Concept.find({}).sort({ level: 1, name: 1 }).lean(),
     ]);
 
