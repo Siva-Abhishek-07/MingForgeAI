@@ -183,6 +183,8 @@ export function VideoOverviewPlayer({
 
   const scenes = video?.scenes || [];
   const [sceneIdx, setSceneIdx] = useState(0);
+  const [beatIdx, setBeatIdx] = useState(0);
+  const [beatProgress, setBeatProgress] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [elapsedInScene, setElapsedInScene] = useState(0);
   const [speed, setSpeed] = useState(1);
@@ -194,6 +196,24 @@ export function VideoOverviewPlayer({
 
   const currentScene = scenes[sceneIdx];
   const sceneDuration = Math.max(8, currentScene?.duration || 16);
+
+  function getSceneBeats(sc?: VideoScene): { text: string }[] {
+    if (!sc) return [];
+    if (sc.sceneType === 'animated_flowchart' && sc.flowBlocks && sc.flowBlocks.length > 0) {
+      return sc.flowBlocks.map((b) => ({
+        text: (b.narrationSegment || `${b.label}. ${b.detail || ''}`).replace(/[*_`#]/g, '').trim(),
+      }));
+    }
+    if ((sc.sceneType || 'board_teacher') === 'board_teacher' && sc.noteGroups && sc.noteGroups.length > 0) {
+      return sc.noteGroups.map((g) => ({
+        text: (g.narrationSegment || g.points.join('. ')).replace(/[*_`#]/g, '').trim(),
+      }));
+    }
+    return [{ text: (sc.narration || sc.captions || sc.sceneTitle).replace(/[*_`#]/g, '').trim() }];
+  }
+
+  const currentBeats = getSceneBeats(currentScene);
+  const activeBeatText = currentBeats[beatIdx]?.text || currentScene?.captions || currentScene?.narration || '';
 
   // Preload protected diagram images for textbook_diagram scenes
   useEffect(() => {
@@ -224,24 +244,89 @@ export function VideoOverviewPlayer({
     }
   }
 
-  function speakScene(scene?: VideoScene) {
-    if (!narrationOn || !scene) return;
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    try {
-      const synth = window.speechSynthesis;
-      synth.cancel();
-      const text = (scene.narration || scene.captions || scene.sceneTitle).replace(/[*_`#]/g, '').trim();
-      const utter = new SpeechSynthesisUtterance(text);
-      utterRef.current = utter;
-      utter.volume = volume;
-      utter.rate = Math.max(0.5, Math.min(2, speed));
-      const langPrefix = video.language === 'Hindi' ? 'hi' : video.language === 'Telugu' ? 'te' : 'en';
-      const match = synth.getVoices().find((v) => v.lang.toLowerCase().startsWith(langPrefix));
-      if (match) utter.voice = match;
-      synth.speak(utter);
-    } catch {}
+  function advanceBeatOrScene() {
+    const beats = getSceneBeats(scenes[sceneIdx]);
+    if (beatIdx < beats.length - 1) {
+      setBeatIdx((b) => b + 1);
+      setBeatProgress(0);
+    } else if (sceneIdx < scenes.length - 1) {
+      setSceneIdx((s) => s + 1);
+      setBeatIdx(0);
+      setBeatProgress(0);
+      setElapsedInScene(0);
+    } else {
+      setPlaying(false);
+      stopSpeech();
+    }
   }
 
+  // Audio-driven beat synchronization: board text advances ONLY when the tutor finishes speaking that exact beat
+  useEffect(() => {
+    if (!playing || !currentScene) {
+      stopSpeech();
+      return;
+    }
+
+    const beats = getSceneBeats(currentScene);
+    const beat = beats[beatIdx];
+    if (!beat) {
+      advanceBeatOrScene();
+      return;
+    }
+
+    let cancelled = false;
+    const canSpeak =
+      narrationOn &&
+      typeof window !== 'undefined' &&
+      'speechSynthesis' in window &&
+      beat.text.length > 0;
+
+    if (canSpeak) {
+      try {
+        const synth = window.speechSynthesis;
+        synth.cancel();
+        const utter = new SpeechSynthesisUtterance(beat.text);
+        utterRef.current = utter;
+        utter.volume = volume;
+        utter.rate = Math.max(0.5, Math.min(2, speed));
+        const langPrefix = video.language === 'Hindi' ? 'hi' : video.language === 'Telugu' ? 'te' : 'en';
+        const match = synth.getVoices().find((v) => v.lang.toLowerCase().startsWith(langPrefix));
+        if (match) utter.voice = match;
+
+        utter.onboundary = (e) => {
+          if (cancelled || !beat.text.length) return;
+          setBeatProgress(Math.min(1, Math.max(0.05, e.charIndex / beat.text.length)));
+        };
+        utter.onend = () => {
+          if (!cancelled) advanceBeatOrScene();
+        };
+        utter.onerror = () => {
+          if (!cancelled) {
+            setTimeout(() => {
+              if (!cancelled) advanceBeatOrScene();
+            }, 3500);
+          }
+        };
+        synth.speak(utter);
+      } catch {}
+    } else {
+      const perBeatMs = Math.max(3500, Math.round((sceneDuration / Math.max(1, beats.length) / speed) * 1000));
+      const t = setTimeout(() => {
+        if (!cancelled) advanceBeatOrScene();
+      }, perBeatMs);
+      return () => {
+        cancelled = true;
+        clearTimeout(t);
+      };
+    }
+
+    return () => {
+      cancelled = true;
+      stopSpeech();
+    };
+  }, [playing, sceneIdx, beatIdx, narrationOn, speed, volume]);
+
+  // Smooth animation clock for character motion & visual progress within the active beat
   useEffect(() => {
     if (!playing || !currentScene) return;
     let last = performance.now();
@@ -250,28 +335,14 @@ export function VideoOverviewPlayer({
     const tick = (now: number) => {
       const dt = ((now - last) / 1000) * speed;
       last = now;
-      setElapsedInScene((prev) => {
-        const next = prev + dt;
-        if (next >= sceneDuration) {
-          if (sceneIdx < scenes.length - 1) {
-            const nextIdx = sceneIdx + 1;
-            setSceneIdx(nextIdx);
-            speakScene(scenes[nextIdx]);
-            return 0;
-          } else {
-            setPlaying(false);
-            stopSpeech();
-            return sceneDuration;
-          }
-        }
-        return next;
-      });
+      setElapsedInScene((prev) => prev + dt);
+      setBeatProgress((prev) => Math.min(1, prev + dt / 5.5));
       raf = requestAnimationFrame(tick);
     };
 
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [playing, sceneIdx, sceneDuration, speed, scenes.length]);
+  }, [playing, currentScene, speed]);
 
   // 1920x1080 (1080p 16:9) Canvas Render Loop
   useEffect(() => {
@@ -386,10 +457,9 @@ export function VideoOverviewPlayer({
         pointY: 560,
       });
     } else if (sType === 'animated_flowchart') {
-      // 2. STEP-BY-STEP TEACHER-DRAWN FLOWCHART (ONE BLOCK AT A TIME)
+      // 2. STEP-BY-STEP TEACHER-DRAWN FLOWCHART (LOCKED TO ACTIVE AUDIO BEAT)
       const blocks = currentScene.flowBlocks || [];
-      const total = Math.max(1, blocks.length);
-      const activeIdx = Math.min(total - 1, Math.floor(progress * total));
+      const activeIdx = Math.min(Math.max(0, blocks.length - 1), beatIdx);
       const blockW = 300;
       const blockH = 140;
       const gap = 58;
@@ -436,7 +506,6 @@ export function VideoOverviewPlayer({
         }
       }
 
-      // Active block explanation strip
       if (blocks[activeIdx]) {
         ctx.fillStyle = 'rgba(0,0,0,0.45)';
         ctx.beginPath();
@@ -445,7 +514,7 @@ export function VideoOverviewPlayer({
         ctx.fillStyle = '#fde047';
         ctx.font = 'bold 24px system-ui, sans-serif';
         ctx.textAlign = 'left';
-        ctx.fillText(`Explaining Block ${activeIdx + 1}: ${blocks[activeIdx].label}`, 366, 700);
+        ctx.fillText(`Drawing & Explaining Block ${activeIdx + 1}: ${blocks[activeIdx].label}`, 366, 700);
         ctx.fillStyle = '#f8fafc';
         ctx.font = '500 24px system-ui, sans-serif';
         ctx.fillText((blocks[activeIdx].narrationSegment || '').slice(0, 95), 366, 748);
@@ -454,28 +523,25 @@ export function VideoOverviewPlayer({
       drawClassroomTeacher(ctx, {
         x: 170,
         y: 660,
-        isWriting: playing && (progress * total) % 1 < 0.45,
+        isWriting: playing && beatProgress < 0.35,
         isSpeaking: playing,
         elapsed: elapsedInScene,
         pointY: centerY,
       });
     } else {
-      // 3. DEFAULT BOARD TEACHER: WRITE NOTES -> PAUSE TO EXPLAIN -> WRITE NEXT NOTES
+      // 3. DEFAULT BOARD TEACHER (LOCKED TO ACTIVE AUDIO BEAT: WRITE -> PAUSE & EXPLAIN)
       const groups =
         currentScene.noteGroups && currentScene.noteGroups.length > 0
           ? currentScene.noteGroups
           : [{ points: [currentScene.sceneTitle, currentScene.captions || video.topic], narrationSegment: currentScene.narration }];
 
-      const groupCount = groups.length;
-      const gFloat = progress * groupCount;
-      const currentGIdx = Math.min(groupCount - 1, Math.floor(gFloat));
-      const gLocal = gFloat - currentGIdx;
-      const isWritingPhase = gLocal < 0.45;
+      const currentGIdx = Math.min(groups.length - 1, beatIdx);
+      const isWritingPhase = beatProgress < 0.35;
 
       let cursorY = 230;
       for (let g = 0; g <= currentGIdx; g++) {
         const pts = groups[g].points || [];
-        const visiblePts = g < currentGIdx ? pts.length : Math.max(1, Math.ceil((gLocal / 0.45) * pts.length));
+        const visiblePts = g < currentGIdx ? pts.length : Math.max(1, Math.ceil((Math.min(0.35, beatProgress) / 0.35) * pts.length));
 
         for (let p = 0; p < Math.min(pts.length, visiblePts); p++) {
           ctx.fillStyle = g === currentGIdx ? '#fde047' : '#e2e8f0';
@@ -487,10 +553,9 @@ export function VideoOverviewPlayer({
         cursorY += 28;
       }
 
-      // Teacher explain pause banner
       const statusText = isWritingPhase
         ? 'Teacher is writing key notes on the board...'
-        : `Teacher pauses & explains: "${(groups[currentGIdx]?.narrationSegment || currentScene.narration).slice(0, 88)}"`;
+        : `Teacher explains: "${(groups[currentGIdx]?.narrationSegment || currentScene.narration).slice(0, 88)}"`;
       ctx.fillStyle = isWritingPhase ? 'rgba(251, 146, 60, 0.2)' : 'rgba(16, 185, 129, 0.22)';
       ctx.beginPath();
       ctx.roundRect(350, 830, 1480, 95, 16);
@@ -509,7 +574,7 @@ export function VideoOverviewPlayer({
         pointY: Math.min(720, Math.max(240, cursorY - 60)),
       });
     }
-  }, [currentScene, elapsedInScene, playing, sceneDuration, sceneIdx, scenes.length, video.topic]);
+  }, [beatIdx, beatProgress, currentScene, elapsedInScene, playing, sceneDuration, sceneIdx, scenes.length, video.topic]);
 
   async function handleDownloadWebm() {
     const canvas = canvasRef.current;
@@ -566,7 +631,7 @@ export function VideoOverviewPlayer({
         </span>
         {showCaptions && (
           <div className="px-4 py-2.5 bg-black/85 border-t border-slate-800 text-center text-xs sm:text-sm text-slate-100">
-            {currentScene.captions || currentScene.narration}
+            {activeBeatText}
           </div>
         )}
       </div>
@@ -588,7 +653,6 @@ export function VideoOverviewPlayer({
                 stopSpeech();
               } else {
                 setPlaying(true);
-                speakScene(currentScene);
               }
             }}
             className="btn-primary px-4 py-2 rounded-xl text-xs flex items-center gap-1.5"
@@ -600,9 +664,10 @@ export function VideoOverviewPlayer({
             type="button"
             onClick={() => {
               setSceneIdx(0);
+              setBeatIdx(0);
+              setBeatProgress(0);
               setElapsedInScene(0);
               setPlaying(true);
-              speakScene(scenes[0]);
             }}
             className="p-2 rounded-xl border border-slate-700 cursor-pointer"
             title="Restart"
@@ -611,12 +676,18 @@ export function VideoOverviewPlayer({
           </button>
           <button
             type="button"
-            disabled={sceneIdx === 0}
+            disabled={sceneIdx === 0 && beatIdx === 0}
             onClick={() => {
-              const prev = Math.max(0, sceneIdx - 1);
-              setSceneIdx(prev);
-              setElapsedInScene(0);
-              if (playing) speakScene(scenes[prev]);
+              if (beatIdx > 0) {
+                setBeatIdx((b) => b - 1);
+                setBeatProgress(0);
+              } else {
+                const prev = Math.max(0, sceneIdx - 1);
+                setSceneIdx(prev);
+                setBeatIdx(0);
+                setBeatProgress(0);
+                setElapsedInScene(0);
+              }
             }}
             className="p-2 rounded-xl border border-slate-700 disabled:opacity-40 cursor-pointer"
           >
@@ -624,13 +695,8 @@ export function VideoOverviewPlayer({
           </button>
           <button
             type="button"
-            disabled={sceneIdx >= scenes.length - 1}
-            onClick={() => {
-              const nxt = Math.min(scenes.length - 1, sceneIdx + 1);
-              setSceneIdx(nxt);
-              setElapsedInScene(0);
-              if (playing) speakScene(scenes[nxt]);
-            }}
+            disabled={sceneIdx >= scenes.length - 1 && beatIdx >= currentBeats.length - 1}
+            onClick={() => advanceBeatOrScene()}
             className="p-2 rounded-xl border border-slate-700 disabled:opacity-40 cursor-pointer"
           >
             <SkipForward className="w-4 h-4" />
@@ -660,7 +726,6 @@ export function VideoOverviewPlayer({
                 const nxt = !narrationOn;
                 setNarrationOn(nxt);
                 if (!nxt) stopSpeech();
-                else if (playing) speakScene(currentScene);
               }}
               className="cursor-pointer"
             >
