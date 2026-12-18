@@ -1,6 +1,26 @@
 const crypto = require('crypto');
 const { getGeminiClient, generateWithTimeout } = require('../config/gemini');
-const { safeParseJson } = require('./aiService');
+const {
+  safeParseJson,
+  generateQuizQuestions,
+  generateMindMap,
+  generateVideoOverview,
+} = require('./aiService');
+
+function paginateItems(items = [], page = 1, limit = 10) {
+  const safeLimit = Math.max(1, Math.min(50, Number.parseInt(limit, 10) || 10));
+  const totalItems = Array.isArray(items) ? items.length : 0;
+  const totalPages = Math.max(1, Math.ceil(totalItems / safeLimit));
+  const safePage = Math.max(1, Math.min(totalPages, Number.parseInt(page, 10) || 1));
+  const start = (safePage - 1) * safeLimit;
+  return {
+    items: (items || []).slice(start, start + safeLimit),
+    page: safePage,
+    limit: safeLimit,
+    totalItems,
+    totalPages,
+  };
+}
 
 function makeCacheKey(...parts) {
   return crypto
@@ -406,9 +426,155 @@ Return ONLY valid JSON with these exact fields:
   return { explanation: entry, cached: false };
 }
 
+async function generateSubtopicFlashcards(subjectName, topicTitle, subtopicTitle, textbookTitle) {
+  const client = getGeminiClient();
+  if (client) {
+    try {
+      const prompt = `Create 6 concise, high-yield study flashcards for "${subtopicTitle}" (under "${topicTitle}" in "${subjectName}", aligned with "${textbookTitle}").
+Return ONLY valid JSON:
+{
+  "cards": [
+    { "id": "fc-1", "front": "Question or prompt", "back": "Clear, student-friendly answer", "topic": "${subtopicTitle}" }
+  ]
+}`;
+      const response = await generateWithTimeout({
+        contents: prompt,
+        config: { responseMimeType: 'application/json' },
+        timeoutMs: 14000,
+      });
+      const parsed = safeParseJson(response.text);
+      if (parsed && Array.isArray(parsed.cards) && parsed.cards.length > 0) {
+        return {
+          cards: parsed.cards.slice(0, 8).map((c, idx) => ({
+            id: String(c.id || `fc-${idx + 1}`),
+            front: String(c.front || ''),
+            back: String(c.back || ''),
+            topic: subtopicTitle,
+          })),
+          source: 'gemini',
+        };
+      }
+    } catch (err) {
+      console.warn('Gemini subtopic flashcards failed, using fallback:', err.message);
+    }
+  }
+
+  return {
+    cards: [
+      {
+        id: 'fc-1',
+        front: `What is the core definition of ${subtopicTitle}?`,
+        back: `${subtopicTitle} is a key sub-topic of ${topicTitle} in ${subjectName}. Review its definition in ${textbookTitle}.`,
+        topic: subtopicTitle,
+      },
+      {
+        id: 'fc-2',
+        front: `Why is ${subtopicTitle} important in ${topicTitle}?`,
+        back: `It connects foundational principles to practical exam problem-solving.`,
+        topic: subtopicTitle,
+      },
+      {
+        id: 'fc-3',
+        front: `What is a common mistake students make in ${subtopicTitle}?`,
+        back: `Confusing edge cases or skipping prerequisite assumptions from ${topicTitle}.`,
+        topic: subtopicTitle,
+      },
+      {
+        id: 'fc-4',
+        front: `How is ${subtopicTitle} typically tested in exams?`,
+        back: `Through short conceptual questions, worked traces, or direct applications.`,
+        topic: subtopicTitle,
+      },
+    ],
+    source: 'fallback',
+  };
+}
+
+async function getOrGenerateSubtopicAction({
+  syllabus,
+  topic,
+  subtopicTitle,
+  actionType,
+  textbookTitle,
+}) {
+  const validActions = ['quiz', 'flashcards', 'mindmap', 'animation'];
+  if (!validActions.includes(actionType)) {
+    const err = new Error(`Unsupported actionType: ${actionType}`);
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const effectiveBook = String(
+    textbookTitle || syllabus.selectedTextbookTitle || 'Standard Curriculum / General Syllabus Mode'
+  ).trim();
+  const cacheKey = makeCacheKey(syllabus._id, topic.id, subtopicTitle, actionType, effectiveBook);
+
+  const cached = (syllabus.subtopicActionsCache || []).find((c) => c.cacheKey === cacheKey);
+  if (cached) {
+    return { payload: cached.payload, cached: true, source: cached.source };
+  }
+
+  let payload = null;
+  let source = 'gemini';
+
+  if (actionType === 'quiz') {
+    const result = await generateQuizQuestions({
+      subjectName: syllabus.subjectName,
+      conceptName: subtopicTitle,
+      difficulty: 'Intermediate',
+      count: 5,
+      materialContext: `Syllabus Topic: ${topic.title}. Textbook: ${effectiveBook}.`,
+    });
+    payload = { questions: result.questions || [] };
+    source = result.source || 'gemini';
+  } else if (actionType === 'flashcards') {
+    const result = await generateSubtopicFlashcards(
+      syllabus.subjectName,
+      topic.title,
+      subtopicTitle,
+      effectiveBook
+    );
+    payload = { cards: result.cards };
+    source = result.source;
+  } else if (actionType === 'mindmap') {
+    const result = await generateMindMap({
+      subject: syllabus.subjectName,
+      topic: subtopicTitle,
+      instructions: `Focus on ${topic.title} as covered in ${effectiveBook}.`,
+    });
+    payload = { tree: result.tree };
+    source = result.source || 'gemini';
+  } else if (actionType === 'animation') {
+    const result = await generateVideoOverview({
+      subject: syllabus.subjectName,
+      topic: subtopicTitle,
+      level: 'Intermediate',
+      durationMinutes: 2,
+      language: 'English',
+    });
+    payload = result;
+    source = result.source || 'gemini';
+  }
+
+  syllabus.subtopicActionsCache.push({
+    cacheKey,
+    topicId: topic.id,
+    subtopicTitle,
+    actionType,
+    textbookTitle: effectiveBook,
+    payload,
+    source,
+  });
+  await syllabus.save();
+
+  return { payload, cached: false, source };
+}
+
 module.exports = {
   makeCacheKey,
+  paginateItems,
   parseSyllabusWithAI,
   inferSubtopicsForTopic,
   generateStudentFriendlyExplanation,
+  getOrGenerateSubtopicAction,
 };

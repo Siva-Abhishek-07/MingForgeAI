@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   BookOpen,
   FileUp,
@@ -27,6 +28,7 @@ import { apiFetch } from '@/lib/api';
 type Language = 'English' | 'Telugu' | 'Hindi';
 
 export default function SyllabusExplorerPage() {
+  const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [syllabi, setSyllabi] = useState<any[]>([]);
@@ -122,6 +124,7 @@ export default function SyllabusExplorerPage() {
       setSubjectName('');
       setTitle('');
       if (fileInputRef.current) fileInputRef.current.value = '';
+      router.push(`/syllabus/${created._id}/select-topics`);
     } catch (err: any) {
       setError(err.message || 'Failed to upload syllabus PDF');
     } finally {
@@ -344,6 +347,26 @@ export default function SyllabusExplorerPage() {
 
         {activeSyllabus && (
           <div className="space-y-6">
+            <div className="glass-card p-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="text-xs text-slate-300">
+                Guided Multi-Page Workflow for <strong className="text-slate-100">{activeSyllabus.subjectName}</strong>:
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Link
+                  href={`/syllabus/${activeSyllabus._id}/select-topics`}
+                  className="btn-primary px-4 py-2 rounded-xl text-xs flex items-center gap-1.5"
+                >
+                  Select Units &amp; Topics
+                  <ChevronRight className="w-4 h-4" />
+                </Link>
+                <Link
+                  href={`/syllabus/${activeSyllabus._id}/selected`}
+                  className="px-4 py-2 rounded-xl border border-slate-700 text-xs font-semibold text-slate-200 hover:border-orange-500/50"
+                >
+                  Open Selected Topics
+                </Link>
+              </div>
+            </div>
             {/* Textbooks & References Section */}
             <div className="glass-card p-5 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">

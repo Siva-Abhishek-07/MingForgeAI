@@ -1,5 +1,11 @@
 const assert = require('assert');
-const { makeCacheKey, parseSyllabusWithAI } = require('../src/services/syllabusService');
+const {
+  makeCacheKey,
+  paginateItems,
+  parseSyllabusWithAI,
+  inferSubtopicsForTopic,
+  getOrGenerateSubtopicAction,
+} = require('../src/services/syllabusService');
 
 async function run() {
   // 1. Cache key determinism & normalization
@@ -27,7 +33,75 @@ Textbooks:
   const recommendedCount = parsed.textbooks.filter((b) => b.isRecommended).length;
   assert.strictEqual(recommendedCount, 1, 'Should recommend exactly one best textbook');
 
-  console.log('ALL 2 SYLLABUS TESTS PASSED');
+  // 3. Pagination logic (topics per page & sub-topics per page)
+  const items = Array.from({ length: 12 }, (_, i) => ({ id: `t-${i + 1}`, title: `Topic ${i + 1}` }));
+  const p1 = paginateItems(items, 1, 5);
+  const p2 = paginateItems(items, 2, 5);
+  const p3 = paginateItems(items, 3, 5);
+  assert.strictEqual(p1.items.length, 5);
+  assert.strictEqual(p2.items.length, 5);
+  assert.strictEqual(p3.items.length, 2);
+  assert.strictEqual(p1.totalPages, 3);
+  assert.strictEqual(p3.page, 3);
+
+  // 4. Topic selection persistence filter
+  const topics = parsed.topics.map((t, idx) => ({ ...t, isSelected: idx === 0 || idx === 2 }));
+  const selectedOnly = topics.filter((t) => t.isSelected);
+  assert.strictEqual(selectedOnly.length, 2, 'Only checked topics should appear in selected list');
+
+  // 5. Cache-hit skips Gemini for sub-topics and sub-topic actions
+  const mockBook = 'Introduction to Algorithms';
+  const mockTopic = { id: 'trees-3', unitLabel: 'Unit 3', title: 'Binary Search Trees' };
+  const subKey = makeCacheKey('syl-mock', mockTopic.id, mockBook);
+  const actKey = makeCacheKey('syl-mock', mockTopic.id, 'AVL Rotations', 'flashcards', mockBook);
+  const mockSyllabus = {
+    _id: 'syl-mock',
+    subjectName: 'Data Structures',
+    selectedTextbookTitle: mockBook,
+    inferredSubtopicsCache: [
+      {
+        cacheKey: subKey,
+        topicId: mockTopic.id,
+        textbookTitle: mockBook,
+        subtopics: [{ id: 'avl-1', title: 'AVL Rotations', order: 1, source: 'inferred' }],
+        source: 'gemini',
+      },
+    ],
+    subtopicActionsCache: [
+      {
+        cacheKey: actKey,
+        topicId: mockTopic.id,
+        subtopicTitle: 'AVL Rotations',
+        actionType: 'flashcards',
+        textbookTitle: mockBook,
+        payload: { cards: [{ id: 'c1', front: 'Q', back: 'A' }] },
+        source: 'gemini',
+      },
+    ],
+    save: async () => {
+      throw new Error('save() should not be called on cache hit');
+    },
+  };
+
+  const cachedSub = await inferSubtopicsForTopic({
+    syllabus: mockSyllabus,
+    topic: mockTopic,
+    textbookTitle: mockBook,
+  });
+  assert.strictEqual(cachedSub.cached, true, 'Sub-topic cache hit must skip Gemini');
+  assert.strictEqual(cachedSub.subtopics[0].title, 'AVL Rotations');
+
+  const cachedAction = await getOrGenerateSubtopicAction({
+    syllabus: mockSyllabus,
+    topic: mockTopic,
+    subtopicTitle: 'AVL Rotations',
+    actionType: 'flashcards',
+    textbookTitle: mockBook,
+  });
+  assert.strictEqual(cachedAction.cached, true, 'Action hub cache hit must skip Gemini');
+  assert.strictEqual(cachedAction.payload.cards.length, 1);
+
+  console.log('ALL 5 SYLLABUS TESTS PASSED');
 }
 
 run().catch((err) => {

@@ -20,6 +20,7 @@ const syllabusTopicSchema = new mongoose.Schema(
     title: { type: String, required: true, trim: true },
     order: { type: Number, default: 0 },
     source: { type: String, enum: ['pdf'], default: 'pdf' },
+    isSelected: { type: Boolean, default: false },
   },
   { _id: false }
 );
@@ -29,7 +30,7 @@ const inferredSubtopicItemSchema = new mongoose.Schema(
     id: { type: String, required: true },
     title: { type: String, required: true, trim: true },
     order: { type: Number, default: 0 },
-    source: { type: String, enum: ['inferred'], default: 'inferred' },
+    source: { type: String, enum: ['inferred', 'custom'], default: 'inferred' },
   },
   { _id: false }
 );
@@ -72,6 +73,20 @@ const explanationCacheSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const subtopicActionCacheSchema = new mongoose.Schema(
+  {
+    cacheKey: { type: String, required: true },
+    topicId: { type: String, required: true },
+    subtopicTitle: { type: String, required: true },
+    actionType: { type: String, enum: ['quiz', 'flashcards', 'mindmap', 'animation'], required: true },
+    textbookTitle: { type: String, default: '' },
+    payload: { type: mongoose.Schema.Types.Mixed, required: true },
+    source: { type: String, default: 'gemini' },
+    createdAt: { type: Date, default: Date.now },
+  },
+  { _id: false }
+);
+
 const syllabusSchema = new mongoose.Schema(
   {
     userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
@@ -81,10 +96,12 @@ const syllabusSchema = new mongoose.Schema(
     rawFileName: { type: String, required: true },
     fileSize: { type: Number, default: 0 },
     extractedText: { type: String, default: '' },
+    selectedTextbookTitle: { type: String, default: '' },
     textbooks: [textbookSchema],
     topics: [syllabusTopicSchema],
     inferredSubtopicsCache: [inferredSubtopicsCacheSchema],
     explanationCache: [explanationCacheSchema],
+    subtopicActionsCache: [subtopicActionCacheSchema],
     aiExtractionSource: { type: String, enum: ['gemini', 'heuristic-fallback'], default: 'gemini' },
   },
   { timestamps: true }

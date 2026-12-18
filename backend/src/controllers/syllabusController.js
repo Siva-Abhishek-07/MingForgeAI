@@ -1,12 +1,17 @@
 const Syllabus = require('../models/Syllabus');
 const Subject = require('../models/Subject');
 const Concept = require('../models/Concept');
+const TopicMastery = require('../models/TopicMastery');
 const { extractTextFromPdfBuffer } = require('../services/pdfService');
 const {
+  paginateItems,
   parseSyllabusWithAI,
   inferSubtopicsForTopic,
   generateStudentFriendlyExplanation,
+  getOrGenerateSubtopicAction,
+  makeCacheKey,
 } = require('../services/syllabusService');
+const { updateBktMastery } = require('../services/bktService');
 const { recordStudyActivity, extractTimezoneOffset } = require('../services/streakService');
 
 async function uploadSyllabus(req, res, next) {
@@ -63,6 +68,11 @@ async function uploadSyllabus(req, res, next) {
       );
     }
 
+    const recommendedBook =
+      parsed.textbooks?.find((b) => b.isRecommended)?.title ||
+      parsed.textbooks?.[0]?.title ||
+      'Standard Curriculum / General Syllabus Mode';
+
     const syllabus = await Syllabus.create({
       userId: req.user._id,
       subjectId: subject._id,
@@ -71,6 +81,7 @@ async function uploadSyllabus(req, res, next) {
       rawFileName: req.file.originalname,
       fileSize: req.file.size,
       extractedText: text.slice(0, 40000),
+      selectedTextbookTitle: recommendedBook,
       textbooks: parsed.textbooks,
       topics: parsed.topics,
       aiExtractionSource: parsed.source,
@@ -104,7 +115,263 @@ async function getSyllabusById(req, res, next) {
     if (!syllabus) {
       return res.status(404).json({ error: 'Syllabus not found.' });
     }
-    res.json({ syllabus });
+    const { page, limit } = req.query;
+    const paginationResult = paginateItems(syllabus.topics || [], page || 1, limit || (syllabus.topics?.length || 10));
+    res.json({
+      syllabus,
+      paginatedTopics: paginationResult.items,
+      pagination: {
+        page: paginationResult.page,
+        limit: paginationResult.limit,
+        totalItems: paginationResult.totalItems,
+        totalPages: paginationResult.totalPages,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function saveSelectedTopics(req, res, next) {
+  try {
+    const { selectedTopicIds, selectedTextbookTitle } = req.body || {};
+    if (!Array.isArray(selectedTopicIds)) {
+      return res.status(400).json({ error: 'selectedTopicIds array is required.' });
+    }
+
+    const syllabus = await Syllabus.findOne({ _id: req.params.id, userId: req.user._id });
+    if (!syllabus) {
+      return res.status(404).json({ error: 'Syllabus not found.' });
+    }
+
+    const idSet = new Set(selectedTopicIds.map(String));
+    syllabus.topics.forEach((t) => {
+      t.isSelected = idSet.has(String(t.id));
+    });
+    if (selectedTextbookTitle && String(selectedTextbookTitle).trim()) {
+      syllabus.selectedTextbookTitle = String(selectedTextbookTitle).trim();
+    }
+    await syllabus.save();
+
+    const selectedTopics = syllabus.topics.filter((t) => t.isSelected);
+    res.json({ syllabus, selectedTopics });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function getSelectedTopics(req, res, next) {
+  try {
+    const syllabus = await Syllabus.findOne({ _id: req.params.id, userId: req.user._id })
+      .select('-extractedText')
+      .lean();
+    if (!syllabus) {
+      return res.status(404).json({ error: 'Syllabus not found.' });
+    }
+    const selectedTopics = (syllabus.topics || []).filter((t) => t.isSelected);
+    res.json({
+      syllabus: {
+        _id: syllabus._id,
+        subjectName: syllabus.subjectName,
+        title: syllabus.title,
+        selectedTextbookTitle:
+          syllabus.selectedTextbookTitle ||
+          syllabus.textbooks?.find((b) => b.isRecommended)?.title ||
+          'Standard Curriculum / General Syllabus Mode',
+        textbooks: syllabus.textbooks || [],
+      },
+      selectedTopics,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function getPaginatedSubtopics(req, res, next) {
+  try {
+    const syllabus = await Syllabus.findOne({ _id: req.params.id, userId: req.user._id });
+    if (!syllabus) {
+      return res.status(404).json({ error: 'Syllabus not found.' });
+    }
+
+    const topic = syllabus.topics.find((t) => t.id === req.params.topicId);
+    if (!topic) {
+      return res.status(404).json({ error: 'Topic not found in this syllabus.' });
+    }
+
+    const bookTitle =
+      req.query.textbookTitle ||
+      syllabus.selectedTextbookTitle ||
+      syllabus.textbooks?.find((b) => b.isRecommended)?.title ||
+      'Standard Curriculum / General Syllabus Mode';
+
+    const result = await inferSubtopicsForTopic({
+      syllabus,
+      topic,
+      textbookTitle: bookTitle,
+    });
+
+    const paginationResult = paginateItems(result.subtopics || [], req.query.page || 1, req.query.limit || 5);
+    res.json({
+      syllabusMeta: {
+        _id: syllabus._id,
+        subjectName: syllabus.subjectName,
+        title: syllabus.title,
+      },
+      topic,
+      textbookTitle: result.textbookTitle,
+      subtopics: paginationResult.items,
+      allSubtopics: result.subtopics,
+      pagination: {
+        page: paginationResult.page,
+        limit: paginationResult.limit,
+        totalItems: paginationResult.totalItems,
+        totalPages: paginationResult.totalPages,
+      },
+      cached: result.cached,
+      source: result.source,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function addCustomSubtopic(req, res, next) {
+  try {
+    const { title, textbookTitle } = req.body || {};
+    if (!title || !String(title).trim()) {
+      return res.status(400).json({ error: 'Sub-topic title is required.' });
+    }
+
+    const syllabus = await Syllabus.findOne({ _id: req.params.id, userId: req.user._id });
+    if (!syllabus) {
+      return res.status(404).json({ error: 'Syllabus not found.' });
+    }
+
+    const topic = syllabus.topics.find((t) => t.id === req.params.topicId);
+    if (!topic) {
+      return res.status(404).json({ error: 'Topic not found in this syllabus.' });
+    }
+
+    const effectiveBook = String(
+      textbookTitle ||
+        syllabus.selectedTextbookTitle ||
+        syllabus.textbooks?.find((b) => b.isRecommended)?.title ||
+        'Standard Curriculum / General Syllabus Mode'
+    ).trim();
+    const cacheKey = makeCacheKey(syllabus._id, topic.id, effectiveBook);
+
+    let cacheEntry = syllabus.inferredSubtopicsCache.find((c) => c.cacheKey === cacheKey);
+    if (!cacheEntry) {
+      await inferSubtopicsForTopic({ syllabus, topic, textbookTitle: effectiveBook });
+      cacheEntry = syllabus.inferredSubtopicsCache.find((c) => c.cacheKey === cacheKey);
+    }
+
+    const cleanTitle = String(title).trim().slice(0, 120);
+    const customId =
+      cleanTitle
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '')
+        .slice(0, 36) + `-${Date.now().toString(36).slice(-4)}`;
+
+    const newItem = {
+      id: customId,
+      title: cleanTitle,
+      order: (cacheEntry?.subtopics?.length || 0) + 1,
+      source: 'custom',
+    };
+    cacheEntry.subtopics.push(newItem);
+    await syllabus.save();
+
+    res.status(201).json({ subtopic: newItem, allSubtopics: cacheEntry.subtopics });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function runSubtopicAction(req, res, next) {
+  try {
+    const { subtopicTitle, actionType, textbookTitle } = req.body || {};
+    if (!subtopicTitle || !actionType) {
+      return res.status(400).json({ error: 'subtopicTitle and actionType are required.' });
+    }
+
+    const syllabus = await Syllabus.findOne({ _id: req.params.id, userId: req.user._id });
+    if (!syllabus) {
+      return res.status(404).json({ error: 'Syllabus not found.' });
+    }
+
+    const topic = syllabus.topics.find((t) => t.id === req.params.topicId);
+    if (!topic) {
+      return res.status(404).json({ error: 'Topic not found in this syllabus.' });
+    }
+
+    const result = await getOrGenerateSubtopicAction({
+      syllabus,
+      topic,
+      subtopicTitle: String(subtopicTitle).trim(),
+      actionType,
+      textbookTitle,
+    });
+
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function recordSubtopicQuizAttempt(req, res, next) {
+  try {
+    const { isCorrect } = req.body || {};
+    const syllabus = await Syllabus.findOne({ _id: req.params.id, userId: req.user._id }).lean();
+    if (!syllabus) {
+      return res.status(404).json({ error: 'Syllabus not found.' });
+    }
+
+    const topic = (syllabus.topics || []).find((t) => t.id === req.params.topicId);
+    if (!topic) {
+      return res.status(404).json({ error: 'Topic not found in this syllabus.' });
+    }
+
+    let concept = null;
+    if (syllabus.subjectId) {
+      const slug = String(topic.title || '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '');
+      concept = await Concept.findOne({ subjectId: syllabus.subjectId, slug }).lean();
+    }
+
+    let mastery = null;
+    if (concept) {
+      let existing = await TopicMastery.findOne({ userId: req.user._id, conceptId: concept._id });
+      if (!existing) {
+        existing = new TopicMastery({
+          userId: req.user._id,
+          conceptId: concept._id,
+          subjectId: concept.subjectId,
+          conceptName: concept.name,
+        });
+      }
+      const bkt = updateBktMastery(existing.pKnow, Boolean(isCorrect));
+      existing.pKnow = bkt.newPKnow;
+      existing.masteryPercentage = bkt.masteryPercentage;
+      existing.attemptsCount += 1;
+      if (isCorrect) existing.correctCount += 1;
+      existing.lastReviewedAt = new Date();
+      existing.history.push({
+        pKnow: existing.pKnow,
+        masteryPercentage: existing.masteryPercentage,
+        correct: Boolean(isCorrect),
+        timestamp: new Date(),
+      });
+      await existing.save();
+      mastery = existing;
+    }
+
+    const streak = await recordStudyActivity(req.user._id, extractTimezoneOffset(req)).catch(() => null);
+    res.json({ mastery, streak });
   } catch (err) {
     next(err);
   }
@@ -197,6 +464,12 @@ module.exports = {
   listSyllabi,
   getSyllabusById,
   deleteSyllabus,
+  saveSelectedTopics,
+  getSelectedTopics,
+  getPaginatedSubtopics,
+  addCustomSubtopic,
   getOrInferSubtopics,
   explainSubtopic,
+  runSubtopicAction,
+  recordSubtopicQuizAttempt,
 };
