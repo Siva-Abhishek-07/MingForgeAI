@@ -144,16 +144,27 @@ async function generateQuizQuestions({
       const prompt = `Generate ${count} ${difficulty} MCQs for ${subjectName} (${conceptName}).
 ${contextSnippet ? `Context:\n${contextSnippet}` : 'Use standard curriculum.'}
 
-Rules:
-- Exactly 4 options (keys A, B, C, D), 1 with isCorrect: true.
-- Every wrong option needs a short specific misconceptionLabel.
-- Include brief explanation and sourceCitation.
-Return ONLY a JSON array.`;
+Return ONLY a JSON array where EVERY object has this exact schema:
+[
+  {
+    "questionText": "...",
+    "options": [
+      { "key": "A", "text": "...", "isCorrect": false, "misconceptionLabel": "specific mistake" },
+      { "key": "B", "text": "...", "isCorrect": true, "misconceptionLabel": "" },
+      { "key": "C", "text": "...", "isCorrect": false, "misconceptionLabel": "specific mistake" },
+      { "key": "D", "text": "...", "isCorrect": false, "misconceptionLabel": "specific mistake" }
+    ],
+    "correctAnswer": "B",
+    "explanation": "...",
+    "difficulty": "${difficulty}",
+    "sourceCitation": "Uploaded material or Standard curriculum"
+  }
+]`;
 
       const response = await generateWithTimeout({
         contents: prompt,
         config: { responseMimeType: 'application/json' },
-        timeoutMs: 14000,
+        timeoutMs: 25000,
       });
 
       const parsed = safeParseJson(response.text);
