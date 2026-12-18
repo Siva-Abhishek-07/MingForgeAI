@@ -19,8 +19,35 @@ function getGeminiModel() {
   return process.env.GEMINI_MODEL || 'gemini-2.5-flash';
 }
 
+async function generateWithTimeout({ contents, config, timeoutMs = 12000 }) {
+  const client = getGeminiClient();
+  if (!client) throw new Error('Gemini not configured');
+
+  const primaryModel = getGeminiModel();
+  const runCall = (model) => {
+    const timer = new Promise((_, reject) =>
+      setTimeout(() => reject(new Error(`Gemini timeout (${model})`)), timeoutMs)
+    );
+    return Promise.race([
+      client.models.generateContent({ model, contents, config }),
+      timer,
+    ]);
+  };
+
+  try {
+    return await runCall(primaryModel);
+  } catch (err) {
+    if (primaryModel !== 'gemini-2.5-flash') {
+      console.warn(`Primary model "${primaryModel}" failed (${err.message}), retrying gemini-2.5-flash`);
+      return await runCall('gemini-2.5-flash');
+    }
+    throw err;
+  }
+}
+
 module.exports = {
   isGeminiConfigured,
   getGeminiClient,
   getGeminiModel,
+  generateWithTimeout,
 };

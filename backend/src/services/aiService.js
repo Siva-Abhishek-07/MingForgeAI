@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { getGeminiClient, getGeminiModel, isGeminiConfigured } = require('../config/gemini');
+const { getGeminiClient, getGeminiModel, isGeminiConfigured, generateWithTimeout } = require('../config/gemini');
 const Explanation = require('../models/Explanation');
 
 function hashContext(str) {
@@ -46,9 +46,10 @@ ${snippet}
 
 Return ONLY valid JSON: { "topics": [...], "importantTopics": [...] }`;
 
-      const response = await client.models.generateContent({
-        model: getGeminiModel(),
+      const response = await generateWithTimeout({
         contents: prompt,
+        config: { responseMimeType: 'application/json' },
+        timeoutMs: 12000,
       });
 
       const parsed = safeParseJson(response.text);
@@ -149,18 +150,11 @@ Rules:
 - Include brief explanation and sourceCitation.
 Return ONLY a JSON array.`;
 
-      const timeoutPromise = new Promise((_, reject) =>
-        setTimeout(() => reject(new Error('Gemini quiz generation timed out')), 14000)
-      );
-
-      const response = await Promise.race([
-        client.models.generateContent({
-          model: getGeminiModel(),
-          contents: prompt,
-          config: { responseMimeType: 'application/json' },
-        }),
-        timeoutPromise,
-      ]);
+      const response = await generateWithTimeout({
+        contents: prompt,
+        config: { responseMimeType: 'application/json' },
+        timeoutMs: 14000,
+      });
 
       const parsed = safeParseJson(response.text);
       if (Array.isArray(parsed) && parsed.length > 0) {
@@ -229,9 +223,10 @@ Return ONLY valid JSON with these exact keys:
   "materialLimitationNote": "..."
 }`;
 
-      const response = await client.models.generateContent({
-        model: getGeminiModel(),
+      const response = await generateWithTimeout({
         contents: prompt,
+        config: { responseMimeType: 'application/json' },
+        timeoutMs: 12000,
       });
 
       const parsed = safeParseJson(response.text);
