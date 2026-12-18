@@ -9,6 +9,13 @@ const textbookSchema = new mongoose.Schema(
     category: { type: String, enum: ['textbook', 'reference'], default: 'textbook' },
     isRecommended: { type: Boolean, default: false },
     recommendationReason: { type: String, default: '' },
+    onlineSource: {
+      fetchedFrom: { type: String, default: '' },
+      sourceUrl: { type: String, default: '' },
+      coverUrl: { type: String, default: '' },
+      summary: { type: String, default: '' },
+      topics: [{ type: String }],
+    },
   },
   { _id: false }
 );

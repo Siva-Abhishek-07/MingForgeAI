@@ -51,6 +51,7 @@ export default function SubtopicActionHubPage() {
   const [language, setLanguage] = useState<Language>('English');
   const [explainView, setExplainView] = useState<ExplainView>('all');
   const [explanation, setExplanation] = useState<any>(null);
+  const [onlineSource, setOnlineSource] = useState<any>(null);
   const [loadingExp, setLoadingExp] = useState(false);
   const [showCheckAnswer, setShowCheckAnswer] = useState(false);
 
@@ -107,7 +108,7 @@ export default function SubtopicActionHubPage() {
       setError('');
       setLoadingExp(true);
       setShowCheckAnswer(false);
-      const res = await apiFetch<{ explanation: any }>(`/syllabus/${syllabusId}/explain`, {
+      const res = await apiFetch<{ explanation: any; onlineSource?: any }>(`/syllabus/${syllabusId}/explain`, {
         method: 'POST',
         body: JSON.stringify({
           topicId,
@@ -117,6 +118,7 @@ export default function SubtopicActionHubPage() {
         }),
       });
       setExplanation(res.explanation);
+      setOnlineSource(res.onlineSource || null);
     } catch (err: any) {
       setError(err.message || 'Failed to load explanation');
     } finally {
@@ -369,7 +371,39 @@ export default function SubtopicActionHubPage() {
                         <BookMarked className="w-4 h-4" />
                         Textbook-Style Explanation ({textbookTitle || 'Selected Textbook'})
                       </div>
+                      {onlineSource?.fetchedFrom && (
+                        <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-semibold">
+                          Gathered from {onlineSource.fetchedFrom}
+                        </span>
+                      )}
                     </div>
+                    {onlineSource && (
+                      <div className="flex items-start gap-3 p-3 rounded-xl bg-slate-900/70 border border-slate-800 text-xs">
+                        {onlineSource.coverUrl && (
+                          <img
+                            src={onlineSource.coverUrl}
+                            alt={textbookTitle || 'Textbook cover'}
+                            className="w-10 h-14 object-cover rounded border border-slate-700 shrink-0"
+                          />
+                        )}
+                        <div className="space-y-1 min-w-0">
+                          <div className="font-semibold text-slate-200 truncate">{textbookTitle}</div>
+                          {onlineSource.summary && (
+                            <p className="text-[11px] text-slate-400 line-clamp-2">{onlineSource.summary}</p>
+                          )}
+                          {onlineSource.sourceUrl && (
+                            <a
+                              href={onlineSource.sourceUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-block text-[11px] text-sky-400 hover:underline"
+                            >
+                              View Textbook Source →
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    )}
                     <p className="text-sm text-slate-200 whitespace-pre-line leading-relaxed">
                       {explanation.textbookExplanation || explanation.coreExplanation}
                     </p>

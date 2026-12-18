@@ -315,6 +315,97 @@ Return ONLY valid JSON:
   };
 }
 
+async function fetchOnlineTextbookContext(bookTitle, author = '', subjectName = '') {
+  const cleanTitle = String(bookTitle || '').trim();
+  if (!cleanTitle || cleanTitle.toLowerCase().includes('standard curriculum')) {
+    return null;
+  }
+
+  const query = [cleanTitle, author].filter(Boolean).join(' ').trim();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6500);
+
+  try {
+    const gbUrl = `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(query)}&maxResults=2`;
+    const olUrl = `https://openlibrary.org/search.json?q=${encodeURIComponent(query)}&limit=2`;
+    const ghUrl = `https://api.github.com/search/repositories?q=${encodeURIComponent(`${cleanTitle} ${subjectName}`)}&per_page=2`;
+
+    const [gbRes, olRes, ghRes] = await Promise.allSettled([
+      fetch(gbUrl, { signal: controller.signal }),
+      fetch(olUrl, { signal: controller.signal }),
+      fetch(ghUrl, {
+        signal: controller.signal,
+        headers: { 'User-Agent': 'MindForgeAI-Hackathon' },
+      }),
+    ]);
+
+    const sourcesUsed = [];
+    let sourceUrl = '';
+    let coverUrl = '';
+    const snippets = [];
+    const topics = [];
+
+    if (gbRes.status === 'fulfilled' && gbRes.value.ok) {
+      const data = await gbRes.value.json();
+      const info = data.items?.[0]?.volumeInfo;
+      if (info) {
+        sourcesUsed.push('Google Books');
+        sourceUrl = sourceUrl || info.previewLink || info.infoLink || '';
+        coverUrl = coverUrl || (info.imageLinks?.thumbnail ? info.imageLinks.thumbnail.replace(/^http:/, 'https:') : '');
+        if (info.description) snippets.push(`Google Books synopsis: ${String(info.description).slice(0, 600)}`);
+        if (Array.isArray(info.categories)) topics.push(...info.categories.slice(0, 5));
+      }
+    }
+
+    if (olRes.status === 'fulfilled' && olRes.value.ok) {
+      const data = await olRes.value.json();
+      const doc = data.docs?.[0];
+      if (doc) {
+        sourcesUsed.push('Open Library');
+        if (!sourceUrl && doc.key) sourceUrl = `https://openlibrary.org${doc.key}`;
+        if (!coverUrl && doc.cover_i) coverUrl = `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg`;
+        if (Array.isArray(doc.first_sentence) && doc.first_sentence[0]) {
+          snippets.push(`Opening excerpt: ${doc.first_sentence[0]}`);
+        }
+        if (Array.isArray(doc.subject)) {
+          topics.push(...doc.subject.slice(0, 6));
+        }
+      }
+    }
+
+    if (ghRes.status === 'fulfilled' && ghRes.value.ok) {
+      const data = await ghRes.value.json();
+      const repo = data.items?.[0];
+      if (repo) {
+        sourcesUsed.push('GitHub');
+        if (!sourceUrl && repo.html_url) sourceUrl = repo.html_url;
+        if (repo.description) {
+          snippets.push(`GitHub notes (${repo.full_name}): ${String(repo.description).slice(0, 240)}`);
+        }
+      }
+    }
+
+    if (sourcesUsed.length === 0) return null;
+
+    const uniqueTopics = Array.from(new Set(topics)).slice(0, 8);
+    const summary =
+      snippets.join('\n') ||
+      (uniqueTopics.length ? `Topics covered in ${cleanTitle}: ${uniqueTopics.join(', ')}` : `Verified metadata for ${cleanTitle}`);
+
+    return {
+      fetchedFrom: sourcesUsed.join(' + '),
+      sourceUrl,
+      coverUrl,
+      summary: summary.slice(0, 900),
+      topics: uniqueTopics,
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function generateStudentFriendlyExplanation({
   syllabus,
   topic,
@@ -326,11 +417,24 @@ async function generateStudentFriendlyExplanation({
   const effectiveBook = String(textbookTitle || 'Standard Curriculum / General Syllabus Mode').trim();
   const cacheKey = makeCacheKey(syllabus._id, topic.id, subtopicTitle, effectiveBook, validLang, 'v2-textbook-diagram');
 
+  // Gather or reuse online textbook metadata (Google Books, Open Library, GitHub) without requiring PDF upload
+  const bookRecord = (syllabus.textbooks || []).find(
+    (b) => b.title?.toLowerCase() === effectiveBook.toLowerCase()
+  );
+  let onlineSource = bookRecord?.onlineSource?.fetchedFrom ? bookRecord.onlineSource : null;
+  if (!onlineSource && !effectiveBook.toLowerCase().includes('standard curriculum')) {
+    onlineSource = await fetchOnlineTextbookContext(effectiveBook, bookRecord?.author || '', syllabus.subjectName);
+    if (onlineSource && bookRecord) {
+      bookRecord.onlineSource = onlineSource;
+      await syllabus.save().catch(() => null);
+    }
+  }
+
   const cached = (syllabus.explanationCache || []).find((c) => c.cacheKey === cacheKey);
   if (cached && cached.textbookExplanation && cached.diagram?.nodes?.length) {
     cached.hitCount = (cached.hitCount || 1) + 1;
     await syllabus.save();
-    return { explanation: cached, cached: true };
+    return { explanation: cached, cached: true, onlineSource };
   }
 
   const client = getGeminiClient();
@@ -339,8 +443,12 @@ async function generateStudentFriendlyExplanation({
 
   if (client) {
     try {
+      const onlineContextBlock = onlineSource
+        ? `\nOnline Textbook Reference (${onlineSource.fetchedFrom}):\n${onlineSource.summary}${onlineSource.topics?.length ? `\nBook Topics: ${onlineSource.topics.join(', ')}` : ''}`
+        : '';
+
       const prompt = `You are MindForge AI's Academic Textbook & Concept Tutor.
-Explain the sub-topic "${subtopicTitle}" (under "${topic.title}" in "${syllabus.subjectName}") in the EXACT academic style, formal definitions, notation, and structure of "${effectiveBook}".
+Explain the sub-topic "${subtopicTitle}" (under "${topic.title}" in "${syllabus.subjectName}") in the EXACT academic style, formal definitions, notation, and structure of "${effectiveBook}".${onlineContextBlock}
 Respond ENTIRELY in ${validLang} (keep standard technical terms/symbols in English where standard in textbooks).
 
 Return ONLY valid JSON with these exact fields:
@@ -509,7 +617,7 @@ Make sure diagram.nodes has 3 to 6 nodes and diagram.edges connects them logical
   syllabus.explanationCache.push(entry);
   await syllabus.save();
 
-  return { explanation: entry, cached: false };
+  return { explanation: entry, cached: false, onlineSource };
 }
 
 async function generateSubtopicFlashcards(subjectName, topicTitle, subtopicTitle, textbookTitle) {
