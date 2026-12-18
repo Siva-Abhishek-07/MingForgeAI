@@ -22,13 +22,15 @@ import {
   Globe,
   PenTool,
   BookMarked,
+  Lock,
+  Image as ImageIcon,
 } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { LoadingCard, ErrorBanner } from '@/components/StatusStates';
 import { MindMapCanvas } from '@/components/MindMapCanvas';
 import { VideoOverviewPlayer } from '@/components/VideoOverviewPlayer';
 import { TextbookDiagram } from '@/components/TextbookDiagram';
-import { apiFetch } from '@/lib/api';
+import { apiFetch, getAssetUrl } from '@/lib/api';
 
 type HubTab = 'explanation' | 'quiz' | 'flashcards' | 'mindmap' | 'animation' | 'planner';
 type Language = 'English' | 'Telugu' | 'Hindi';
@@ -51,6 +53,9 @@ export default function SubtopicActionHubPage() {
   const [language, setLanguage] = useState<Language>('English');
   const [explainView, setExplainView] = useState<ExplainView>('all');
   const [explanation, setExplanation] = useState<any>(null);
+  const [explanationFigures, setExplanationFigures] = useState<any[]>([]);
+  const [explanationCitations, setExplanationCitations] = useState<any[]>([]);
+  const [lockedTextbooks, setLockedTextbooks] = useState<any[]>([]);
   const [loadingExp, setLoadingExp] = useState(false);
   const [showCheckAnswer, setShowCheckAnswer] = useState(false);
 
@@ -107,7 +112,12 @@ export default function SubtopicActionHubPage() {
       setError('');
       setLoadingExp(true);
       setShowCheckAnswer(false);
-      const res = await apiFetch<{ explanation: any }>(`/syllabus/${syllabusId}/explain`, {
+      const res = await apiFetch<{
+        explanation: any;
+        figures?: any[];
+        citations?: any[];
+        lockedTextbooks?: any[];
+      }>(`/syllabus/${syllabusId}/explain`, {
         method: 'POST',
         body: JSON.stringify({
           topicId,
@@ -117,6 +127,9 @@ export default function SubtopicActionHubPage() {
         }),
       });
       setExplanation(res.explanation);
+      setExplanationFigures(res.figures || []);
+      setExplanationCitations(res.citations || []);
+      setLockedTextbooks(res.lockedTextbooks || []);
     } catch (err: any) {
       setError(err.message || 'Failed to load explanation');
     } finally {
@@ -375,6 +388,45 @@ export default function SubtopicActionHubPage() {
                     </p>
                     {explanation.diagram?.nodes?.length > 0 && (
                       <TextbookDiagram diagram={explanation.diagram} mode="textbook" />
+                    )}
+                    {explanationFigures.length > 0 && (
+                      <div className="space-y-2 pt-2">
+                        <div className="text-xs font-bold text-sky-300 flex items-center gap-1.5">
+                          <ImageIcon className="w-4 h-4" /> Locked Textbook Figures
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                          {explanationFigures.map((fig: any, fi: number) => (
+                            <div key={fi} className="rounded-xl border border-slate-700/80 bg-slate-950/70 p-3 space-y-1.5">
+                              {fig.imageUrl && (
+                                <img
+                                  src={getAssetUrl(fig.imageUrl)}
+                                  alt={fig.caption || fig.title}
+                                  className="w-full max-h-44 object-contain rounded-lg bg-slate-900"
+                                />
+                              )}
+                              <div className="text-[11px] text-slate-400">
+                                {fig.caption} {fig.textbookTitle ? `(${fig.textbookTitle}, p.${fig.pageNumber || 1})` : ''}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    {explanationCitations.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-800/80">
+                        <Lock className="w-3.5 h-3.5 text-emerald-400" />
+                        <span className="text-[11px] text-slate-400">
+                          Grounded in {lockedTextbooks.length || 1} locked textbook(s):
+                        </span>
+                        {explanationCitations.slice(0, 3).map((c: any, ci: number) => (
+                          <span
+                            key={ci}
+                            className="px-2 py-0.5 rounded-md bg-emerald-500/10 border border-emerald-500/30 text-[11px] text-emerald-300"
+                          >
+                            {c.textbookTitle} • p.{c.pageNumber}
+                          </span>
+                        ))}
+                      </div>
                     )}
                     {explanation.formulaOrExample && (
                       <div className="p-4 rounded-xl bg-sky-500/10 border border-sky-500/30 space-y-1">
