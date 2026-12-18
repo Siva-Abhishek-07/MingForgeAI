@@ -52,12 +52,18 @@ export interface FlowBlock {
 
 export interface VideoScene {
   sceneNumber?: number;
+  objective?: string;
   sceneType?: 'textbook_diagram' | 'animated_flowchart' | 'board_teacher' | string;
+  animationStyle?: string;
+  theme?: string;
+  cameraMotion?: string;
+  transition?: string;
   sceneTitle: string;
   narration: string;
   captions: string;
   subtitleText?: string;
   duration: number;
+  visualData?: Record<string, any>;
   noteGroups?: NoteGroup[];
   flowBlocks?: FlowBlock[];
   calloutLabel?: string;
@@ -229,12 +235,28 @@ export function VideoOverviewPlayer({
 
   function getSceneBeats(sc?: VideoScene): { text: string }[] {
     if (!sc) return [];
-    if (sc.sceneType === 'animated_flowchart' && sc.flowBlocks && sc.flowBlocks.length > 0) {
+    const vd = sc.visualData || {};
+    if (Array.isArray(vd.frames) && vd.frames.length > 0) {
+      return vd.frames.map((f: any) => ({
+        text: String(f.narrationSegment || f.note || sc.narration).replace(/[*_`#]/g, '').trim(),
+      }));
+    }
+    if (Array.isArray(vd.stages) && vd.stages.length > 0) {
+      return vd.stages.map((st: any) => ({
+        text: String(st.narrationSegment || `${st.title || ''}. ${st.detail || ''}`).replace(/[*_`#]/g, '').trim(),
+      }));
+    }
+    if (Array.isArray(vd.steps) && vd.steps.length > 0) {
+      return vd.steps.map((st: any) => ({
+        text: String(st.narrationSegment || st.label || st.equation || sc.narration).replace(/[*_`#]/g, '').trim(),
+      }));
+    }
+    if ((sc.animationStyle === 'animated_flowchart' || sc.sceneType === 'animated_flowchart') && sc.flowBlocks && sc.flowBlocks.length > 0) {
       return sc.flowBlocks.map((b) => ({
         text: (b.narrationSegment || `${b.label}. ${b.detail || ''}`).replace(/[*_`#]/g, '').trim(),
       }));
     }
-    if ((sc.sceneType || 'board_teacher') === 'board_teacher' && sc.noteGroups && sc.noteGroups.length > 0) {
+    if (sc.noteGroups && sc.noteGroups.length > 0) {
       return sc.noteGroups.map((g) => ({
         text: (g.narrationSegment || g.points.join('. ')).replace(/[*_`#]/g, '').trim(),
       }));
@@ -245,26 +267,27 @@ export function VideoOverviewPlayer({
   const currentBeats = getSceneBeats(currentScene);
   const activeBeatText = currentBeats[beatIdx]?.text || currentScene?.captions || currentScene?.narration || '';
 
-  // Preload protected diagram images for textbook_diagram scenes
+  // Preload protected diagram images and OpenAI supporting visuals
   useEffect(() => {
     const token = getToken();
     scenes.forEach((sc) => {
-      const url = sc.diagramAsset?.assetUrl;
-      if (!url || imageCacheRef.current.has(url)) return;
-      fetch(resolveApiUrl(url), {
-        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      })
-        .then((r) => (r.ok ? r.blob() : null))
-        .then((blob) => {
-          if (!blob) return;
-          const img = new window.Image();
-          img.onload = () => {
-            imageCacheRef.current.set(url, img);
-            setAssetsLoadedTick((t) => t + 1);
-          };
-          img.src = URL.createObjectURL(blob);
+      [sc.diagramAsset?.assetUrl, sc.assetUrl].forEach((url) => {
+        if (!url || imageCacheRef.current.has(url)) return;
+        fetch(resolveApiUrl(url), {
+          headers: token ? { Authorization: `Bearer ${token}` } : undefined,
         })
-        .catch(() => {});
+          .then((r) => (r.ok ? r.blob() : null))
+          .then((blob) => {
+            if (!blob) return;
+            const img = new window.Image();
+            img.onload = () => {
+              imageCacheRef.current.set(url, img);
+              setAssetsLoadedTick((t) => t + 1);
+            };
+            img.src = URL.createObjectURL(blob);
+          })
+          .catch(() => {});
+      });
     });
   }, [scenes]);
 
@@ -374,7 +397,7 @@ export function VideoOverviewPlayer({
     return () => cancelAnimationFrame(raf);
   }, [playing, currentScene, speed]);
 
-  // 1920x1080 (1080p 16:9) Canvas Render Loop
+  // 1920x1080 (1080p 16:9) Adaptive Multi-Style Canvas Render Loop
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !currentScene) return;
@@ -384,39 +407,96 @@ export function VideoOverviewPlayer({
     const W = 1920;
     const H = 1080;
     const progress = Math.min(1, elapsedInScene / sceneDuration);
+    const animStyle = currentScene.animationStyle || currentScene.sceneType || 'board_teacher';
+    const themeKey = currentScene.theme || 'chalkboard';
+    const vd = currentScene.visualData || {};
 
-    // Classroom dark slate board background
-    ctx.fillStyle = '#132a20';
+    const THEME_PALETTES: Record<string, { bg: string; bg2: string; frame: string; accent: string; title: string; grid?: string }> = {
+      chalkboard: { bg: '#132a20', bg2: '#0c1f17', frame: '#78350f', accent: '#fb923c', title: '#fefce8' },
+      blueprint: { bg: '#0f172a', bg2: '#1e293b', frame: '#0284c7', accent: '#38bdf8', title: '#f0f9ff', grid: 'rgba(56,189,248,0.08)' },
+      lab_dark: { bg: '#111827', bg2: '#1f2937', frame: '#f59e0b', accent: '#fbbf24', title: '#fef3c7', grid: 'rgba(251,191,36,0.06)' },
+      bio_emerald: { bg: '#062c22', bg2: '#0b3b2e', frame: '#10b981', accent: '#34d399', title: '#ecfdf5', grid: 'rgba(52,211,153,0.07)' },
+      matrix_code: { bg: '#090d16', bg2: '#111827', frame: '#8b5cf6', accent: '#a78bfa', title: '#f5f3ff', grid: 'rgba(167,139,250,0.07)' },
+      clean_studio: { bg: '#1e293b', bg2: '#0f172a', frame: '#64748b', accent: '#f97316', title: '#f8fafc' },
+    };
+    const pal = THEME_PALETTES[themeKey] || THEME_PALETTES.chalkboard;
+
+    ctx.save();
+    // Scene entry transition (first 0.45s)
+    const entryT = Math.min(1, elapsedInScene / 0.45);
+    const trans = currentScene.transition || 'fade';
+    if (trans === 'slide' && entryT < 1) {
+      ctx.translate((1 - entryT) * 140, 0);
+      ctx.globalAlpha = entryT;
+    } else if (trans === 'zoom' && entryT < 1) {
+      const s = 0.94 + entryT * 0.06;
+      ctx.translate(W / 2, H / 2);
+      ctx.scale(s, s);
+      ctx.translate(-W / 2, -H / 2);
+      ctx.globalAlpha = entryT;
+    } else if (entryT < 1) {
+      ctx.globalAlpha = entryT;
+    }
+
+    // Dynamic themed gradient background
+    const grad = ctx.createLinearGradient(0, 0, W, H);
+    grad.addColorStop(0, pal.bg);
+    grad.addColorStop(1, pal.bg2);
+    ctx.fillStyle = grad;
     ctx.fillRect(0, 0, W, H);
 
-    // Subtle board frame
-    ctx.strokeStyle = '#78350f';
-    ctx.lineWidth = 18;
-    ctx.strokeRect(9, 9, W - 18, H - 18);
+    // Optional engineering/scientific grid
+    if (pal.grid) {
+      ctx.strokeStyle = pal.grid;
+      ctx.lineWidth = 1;
+      for (let gx = 60; gx < W; gx += 60) {
+        ctx.beginPath();
+        ctx.moveTo(gx, 0);
+        ctx.lineTo(gx, H);
+        ctx.stroke();
+      }
+      for (let gy = 60; gy < H; gy += 60) {
+        ctx.beginPath();
+        ctx.moveTo(0, gy);
+        ctx.lineTo(W, gy);
+        ctx.stroke();
+      }
+    }
+
+    // Subtle themed frame
+    ctx.strokeStyle = pal.frame;
+    ctx.lineWidth = 14;
+    ctx.strokeRect(7, 7, W - 14, H - 14);
 
     // Header badge + Scene Title
-    ctx.fillStyle = '#fb923c';
-    ctx.font = 'bold 26px system-ui, sans-serif';
+    ctx.fillStyle = pal.accent;
+    ctx.font = 'bold 24px system-ui, sans-serif';
     ctx.textAlign = 'left';
     ctx.fillText(
-      `SCENE ${sceneIdx + 1} OF ${scenes.length}  •  1080p HD  •  ${(currentScene.sceneType || 'board_teacher').replace(/_/g, ' ').toUpperCase()}`,
+      `SCENE ${sceneIdx + 1} OF ${scenes.length}  •  1080p HD  •  ${animStyle.replace(/_/g, ' ').toUpperCase()}`,
       72,
-      78
+      74
     );
 
-    ctx.fillStyle = '#fefce8';
-    ctx.font = '800 46px system-ui, sans-serif';
-    ctx.fillText(currentScene.sceneTitle.slice(0, 62), 72, 138);
+    ctx.fillStyle = pal.title;
+    ctx.font = '800 44px system-ui, sans-serif';
+    ctx.fillText(currentScene.sceneTitle.slice(0, 62), 72, 132);
+
+    if (currentScene.objective) {
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.78)';
+      ctx.font = '500 22px system-ui, sans-serif';
+      ctx.fillText(`Goal: ${currentScene.objective.slice(0, 95)}`, 72, 168);
+    }
 
     const sType = currentScene.sceneType || 'board_teacher';
 
-    if (sType === 'textbook_diagram' && currentScene.diagramAsset?.assetUrl) {
+    if ((animStyle === 'textbook_diagram' || sType === 'textbook_diagram') && currentScene.diagramAsset?.assetUrl) {
       // 1. COMPOSITE ORIGINAL TEXTBOOK DIAGRAM WITH SMOOTH PAN/ZOOM & CALLOUT
       const img = imageCacheRef.current.get(currentScene.diagramAsset.assetUrl);
       const boxX = 72;
-      const boxY = 178;
+      const boxY = 192;
       const boxW = 1220;
-      const boxH = 820;
+      const boxH = 800;
 
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
@@ -444,19 +524,18 @@ export function VideoOverviewPlayer({
         ctx.fillText('Loading textbook diagram...', boxX + boxW / 2, boxY + boxH / 2);
       }
 
-      // Callout Explanation Card on right
       const cardX = 1330;
-      const cardY = 178;
+      const cardY = 192;
       const cardW = 520;
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
-      ctx.strokeStyle = '#38bdf8';
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+      ctx.strokeStyle = pal.accent;
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.roundRect(cardX, cardY, cardW, 380, 18);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = '#38bdf8';
+      ctx.fillStyle = pal.accent;
       ctx.font = 'bold 24px system-ui, sans-serif';
       ctx.textAlign = 'left';
       ctx.fillText(currentScene.calloutLabel || 'TEXTBOOK FIGURE FOCUS', cardX + 28, cardY + 52);
@@ -486,8 +565,388 @@ export function VideoOverviewPlayer({
         elapsed: elapsedInScene,
         pointY: 560,
       });
-    } else if (sType === 'animated_flowchart') {
-      // 2. STEP-BY-STEP TEACHER-DRAWN FLOWCHART (LOCKED TO ACTIVE AUDIO BEAT)
+    } else if (animStyle === 'table_transform') {
+      // 2. DBMS TABLE TRANSFORMATION RENDERER
+      const beforeHeaders: string[] = Array.isArray(vd.beforeHeaders) ? vd.beforeHeaders : ['ID', 'Name', 'Course'];
+      const beforeRows: any[][] = Array.isArray(vd.beforeRows) ? vd.beforeRows : [['101', 'Aarav', 'DBMS'], ['101', 'Aarav', 'OS']];
+      const afterTables: any[] = Array.isArray(vd.afterTables) ? vd.afterTables : [];
+      const steps: any[] = Array.isArray(vd.steps) ? vd.steps : [];
+      const activeStep = Math.min(Math.max(0, steps.length - 1), beatIdx);
+      const showNormalized = beatIdx > 0 || beatProgress > 0.35 || steps.length <= 1;
+
+      const drawGridTable = (x: number, y: number, w: number, title: string, headers: string[], rows: any[][], highlightDup: boolean) => {
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
+        ctx.strokeStyle = highlightDup ? '#f97316' : '#10b981';
+        ctx.lineWidth = 3;
+        const rowH = 54;
+        const totalH = 56 + (rows.length + 1) * rowH;
+        ctx.beginPath();
+        ctx.roundRect(x, y, w, totalH, 16);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = highlightDup ? '#fb923c' : '#34d399';
+        ctx.font = 'bold 24px system-ui, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(String(title).slice(0, 38), x + 20, y + 38);
+
+        const colW = w / Math.max(1, headers.length);
+        ctx.fillStyle = 'rgba(255,255,255,0.1)';
+        ctx.fillRect(x + 2, y + 54, w - 4, rowH);
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = 'bold 21px system-ui, sans-serif';
+        headers.forEach((h, ci) => ctx.fillText(String(h).slice(0, 14), x + 16 + ci * colW, y + 88));
+
+        rows.slice(0, 4).forEach((row, ri) => {
+          const ry = y + 54 + (ri + 1) * rowH;
+          if (highlightDup && ri === 1) {
+            ctx.fillStyle = 'rgba(249, 115, 22, 0.22)';
+            ctx.fillRect(x + 2, ry, w - 4, rowH);
+          }
+          ctx.fillStyle = '#e2e8f0';
+          ctx.font = '500 20px system-ui, sans-serif';
+          (Array.isArray(row) ? row : []).forEach((cell, ci) => {
+            ctx.fillText(String(cell).slice(0, 14), x + 16 + ci * colW, ry + 34);
+          });
+        });
+      };
+
+      drawGridTable(72, 220, 740, vd.beforeTitle || 'Before Normalization', beforeHeaders, beforeRows, true);
+
+      // Animated transformation arrow
+      const arrowPulse = 0.65 + 0.35 * Math.sin(elapsedInScene * 4);
+      ctx.strokeStyle = `rgba(56, 189, 248, ${arrowPulse})`;
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.moveTo(840, 420);
+      ctx.lineTo(960, 420);
+      ctx.stroke();
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.moveTo(980, 420);
+      ctx.lineTo(950, 404);
+      ctx.lineTo(950, 436);
+      ctx.closePath();
+      ctx.fill();
+
+      if (showNormalized && afterTables.length > 0) {
+        afterTables.slice(0, 2).forEach((tbl, ti) => {
+          drawGridTable(1010, 210 + ti * 290, 820, tbl.name || `Normalized Table ${ti + 1}`, tbl.headers || [], tbl.rows || [], false);
+        });
+      }
+
+      if (steps[activeStep]) {
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+        ctx.beginPath();
+        ctx.roundRect(72, 830, 1770, 110, 16);
+        ctx.fill();
+        ctx.fillStyle = '#38bdf8';
+        ctx.font = 'bold 26px system-ui, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(steps[activeStep].label || `Step ${activeStep + 1}`, 104, 875);
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '500 22px system-ui, sans-serif';
+        ctx.fillText(String(steps[activeStep].narrationSegment || currentScene.narration).slice(0, 110), 104, 916);
+      }
+    } else if (animStyle === 'array_simulation') {
+      // 3. CS ARRAY & ALGORITHM SIMULATION RENDERER
+      const arr: any[] = Array.isArray(vd.array) && vd.array.length > 0 ? vd.array : [4, 9, 15, 23, 31, 42, 58];
+      const frames: any[] = Array.isArray(vd.frames) && vd.frames.length > 0 ? vd.frames : [{ low: 0, mid: Math.floor(arr.length / 2), high: arr.length - 1, note: currentScene.captions }];
+      const frame = frames[Math.min(frames.length - 1, beatIdx)] || frames[0];
+      const boxW = Math.min(180, Math.floor(1560 / arr.length) - 18);
+      const totalW = arr.length * (boxW + 18);
+      const startX = (W - totalW) / 2;
+      const boxY = 390;
+
+      if (vd.target !== undefined) {
+        ctx.fillStyle = 'rgba(139, 92, 246, 0.25)';
+        ctx.strokeStyle = '#a78bfa';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.roundRect(72, 220, 360, 74, 14);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#f5f3ff';
+        ctx.font = 'bold 28px system-ui, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(`Target: ${vd.target}`, 100, 267);
+      }
+
+      arr.forEach((val, idx) => {
+        const bx = startX + idx * (boxW + 18);
+        const inRange = typeof frame.low === 'number' && typeof frame.high === 'number' ? idx >= frame.low && idx <= frame.high : true;
+        const isMid = idx === frame.mid || (Array.isArray(frame.highlightIndices) && frame.highlightIndices.includes(idx));
+
+        ctx.fillStyle = isMid ? '#7c3aed' : inRange ? '#1e293b' : 'rgba(30,41,59,0.35)';
+        ctx.strokeStyle = isMid ? '#fde047' : inRange ? '#8b5cf6' : '#475569';
+        ctx.lineWidth = isMid ? 6 : 3;
+        ctx.beginPath();
+        ctx.roundRect(bx, boxY, boxW, 130, 16);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = inRange || isMid ? '#ffffff' : '#64748b';
+        ctx.font = 'bold 40px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(String(val), bx + boxW / 2, boxY + 78);
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '600 20px monospace';
+        ctx.fillText(`[${idx}]`, bx + boxW / 2, boxY + 165);
+
+        const tags: string[] = [];
+        if (idx === frame.low) tags.push('LOW');
+        if (idx === frame.mid) tags.push('MID');
+        if (idx === frame.high) tags.push('HIGH');
+        if (tags.length > 0) {
+          ctx.fillStyle = idx === frame.mid ? '#fde047' : '#38bdf8';
+          ctx.font = 'bold 22px system-ui, sans-serif';
+          ctx.fillText(tags.join('/'), bx + boxW / 2, boxY - 26);
+        }
+      });
+
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      ctx.beginPath();
+      ctx.roundRect(120, 700, 1680, 140, 18);
+      ctx.fill();
+      ctx.fillStyle = '#fde047';
+      ctx.font = 'bold 26px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(`Step ${beatIdx + 1}: ${frame.note || 'Tracing pointers'}`, 156, 752);
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '500 24px system-ui, sans-serif';
+      ctx.fillText(String(frame.narrationSegment || currentScene.narration).slice(0, 108), 156, 800);
+    } else if (animStyle === 'magnetic_flux') {
+      // 4. ELECTRICAL TRANSFORMER & ANIMATED MAGNETIC FLUX RENDERER
+      const steps: any[] = Array.isArray(vd.steps) ? vd.steps : [];
+      const activeStep = Math.min(Math.max(0, steps.length - 1), beatIdx);
+
+      // Laminated iron core frame
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 44;
+      ctx.strokeRect(520, 260, 880, 420);
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(498, 238, 924, 464);
+
+      // Animated magnetic flux loops inside core
+      const fluxPhase = elapsedInScene * 3.5;
+      const fluxAlpha = 0.45 + 0.45 * Math.abs(Math.sin(fluxPhase));
+      ctx.strokeStyle = `rgba(56, 189, 248, ${fluxAlpha})`;
+      ctx.lineWidth = 5;
+      ctx.setLineDash([22, 16]);
+      ctx.lineDashOffset = -elapsedInScene * 90;
+      ctx.strokeRect(520, 260, 880, 420);
+      ctx.setLineDash([]);
+
+      // Primary & Secondary Coils
+      const drawCoils = (cx: number, turns: number, color: string, label: string) => {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 8;
+        for (let t = 0; t < Math.min(10, turns); t++) {
+          const cy = 310 + t * 34;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, 46, 14, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.fillStyle = color;
+        ctx.font = 'bold 24px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(label, cx, 750);
+      };
+      drawCoils(520, Number(vd.primaryTurns) || 6, '#fb923c', `Primary Winding (${vd.primaryTurns || 6}T)`);
+      drawCoils(1400, Number(vd.secondaryTurns) || 9, '#34d399', `Secondary Winding (${vd.secondaryTurns || 9}T)`);
+
+      // Live AC Sine Wave on left
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      for (let wx = 0; wx <= 280; wx += 6) {
+        const wy = 470 + Math.sin(wx * 0.045 - elapsedInScene * 5) * 70;
+        if (wx === 0) ctx.moveTo(110 + wx, wy);
+        else ctx.lineTo(110 + wx, wy);
+      }
+      ctx.stroke();
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = 'bold 22px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('AC Input Vp(t)', 140, 370);
+
+      if (vd.formula) {
+        ctx.fillStyle = '#fef3c7';
+        ctx.font = 'bold 30px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(String(vd.formula).slice(0, 56), W / 2, 480);
+      }
+
+      if (steps[activeStep]) {
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+        ctx.beginPath();
+        ctx.roundRect(120, 815, 1680, 125, 16);
+        ctx.fill();
+        ctx.fillStyle = '#fbbf24';
+        ctx.font = 'bold 26px system-ui, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(steps[activeStep].label || `Stage ${activeStep + 1}`, 156, 862);
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '500 22px system-ui, sans-serif';
+        ctx.fillText(String(steps[activeStep].narrationSegment || currentScene.narration).slice(0, 108), 156, 906);
+      }
+    } else if (animStyle === 'process_cycle') {
+      // 5. BIOLOGICAL / CHEMICAL PROCESS CYCLE RENDERER
+      const stages: any[] = Array.isArray(vd.stages) && vd.stages.length > 0 ? vd.stages : [{ title: currentScene.sceneTitle, detail: currentScene.captions }];
+      const activeStage = Math.min(stages.length - 1, beatIdx);
+
+      if (vd.equation) {
+        ctx.fillStyle = 'rgba(16, 185, 129, 0.18)';
+        ctx.strokeStyle = '#34d399';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(180, 210, 1560, 68, 14);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ecfdf5';
+        ctx.font = 'bold 28px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(String(vd.equation).slice(0, 76), W / 2, 254);
+      }
+
+      const cx = W / 2;
+      const cy = 530;
+      const radius = 215;
+
+      // Cycle ring & moving particles
+      ctx.strokeStyle = 'rgba(52, 211, 153, 0.45)';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      for (let p = 0; p < 6; p++) {
+        const ang = (elapsedInScene * 1.4 + (p * Math.PI) / 3) % (Math.PI * 2);
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.arc(cx + Math.cos(ang) * radius, cy + Math.sin(ang) * radius, 9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      stages.slice(0, 4).forEach((st, idx) => {
+        const ang = -Math.PI / 2 + (idx * Math.PI * 2) / Math.min(4, stages.length);
+        const sx = cx + Math.cos(ang) * 370 - 190;
+        const sy = cy + Math.sin(ang) * 200 - 65;
+        const isCurr = idx === activeStage;
+
+        ctx.fillStyle = isCurr ? '#059669' : 'rgba(6, 44, 34, 0.92)';
+        ctx.strokeStyle = isCurr ? '#fde047' : '#34d399';
+        ctx.lineWidth = isCurr ? 5 : 3;
+        ctx.beginPath();
+        ctx.roundRect(sx, sy, 380, 130, 18);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 24px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(String(st.title || `Stage ${idx + 1}`).slice(0, 26), sx + 190, sy + 52);
+        ctx.fillStyle = '#d1fae5';
+        ctx.font = '500 20px system-ui, sans-serif';
+        ctx.fillText(String(st.detail || '').slice(0, 32), sx + 190, sy + 94);
+      });
+
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+      ctx.beginPath();
+      ctx.roundRect(120, 845, 1680, 95, 16);
+      ctx.fill();
+      ctx.fillStyle = '#fde047';
+      ctx.font = 'bold 24px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(String(stages[activeStage]?.narrationSegment || currentScene.narration).slice(0, 112), 156, 902);
+    } else if (animStyle === 'circuit_flow') {
+      // 6. CIRCUIT & CURRENT FLOW RENDERER
+      const comps: string[] = Array.isArray(vd.components) && vd.components.length > 0 ? vd.components : ['Source', 'Switch', 'Resistor', 'Load'];
+      const steps: any[] = Array.isArray(vd.steps) ? vd.steps : [];
+      const activeStep = Math.min(Math.max(0, steps.length - 1), beatIdx);
+
+      // Closed circuit loop
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(300, 280, 1320, 420);
+
+      // Animated current dots
+      for (let d = 0; d < 12; d++) {
+        const perim = ((elapsedInScene * 260 + d * 290) % 3480);
+        let dx = 300, dy = 280;
+        if (perim < 1320) { dx = 300 + perim; dy = 280; }
+        else if (perim < 1740) { dx = 1620; dy = 280 + (perim - 1320); }
+        else if (perim < 3060) { dx = 1620 - (perim - 1740); dy = 700; }
+        else { dx = 300; dy = 700 - (perim - 3060); }
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.arc(dx, dy, 10, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      comps.slice(0, 4).forEach((c, idx) => {
+        const pos = [
+          { x: 190, y: 440 },
+          { x: 860, y: 230 },
+          { x: 1510, y: 440 },
+          { x: 860, y: 650 },
+        ][idx];
+        ctx.fillStyle = '#0f172a';
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.roundRect(pos.x, pos.y, 220, 96, 14);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = 'bold 22px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(String(c).slice(0, 18), pos.x + 110, pos.y + 56);
+      });
+
+      if (vd.formula) {
+        ctx.fillStyle = '#fde047';
+        ctx.font = 'bold 38px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(String(vd.formula), W / 2, 500);
+      }
+
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      ctx.beginPath();
+      ctx.roundRect(120, 825, 1680, 105, 16);
+      ctx.fill();
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '500 24px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(String(steps[activeStep]?.narrationSegment || currentScene.narration).slice(0, 110), 156, 888);
+    } else if (animStyle === 'formula_derivation') {
+      // 7. PROGRESSIVE FORMULA DERIVATION RENDERER
+      const steps: any[] = Array.isArray(vd.steps) && vd.steps.length > 0 ? vd.steps : [{ equation: currentScene.sceneTitle, meaning: currentScene.captions }];
+      const activeStep = Math.min(steps.length - 1, beatIdx);
+
+      steps.slice(0, activeStep + 1).forEach((st, idx) => {
+        const ry = 230 + idx * 145;
+        const isCurr = idx === activeStep;
+        ctx.fillStyle = isCurr ? 'rgba(249, 115, 22, 0.18)' : 'rgba(15, 23, 42, 0.72)';
+        ctx.strokeStyle = isCurr ? pal.accent : '#334155';
+        ctx.lineWidth = isCurr ? 4 : 2;
+        ctx.beginPath();
+        ctx.roundRect(120, ry, 1680, 118, 16);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = isCurr ? '#fde047' : '#f8fafc';
+        ctx.font = 'bold 34px monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText(String(st.equation || st.label || '').slice(0, 58), 160, ry + 54);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = '500 22px system-ui, sans-serif';
+        ctx.fillText(String(st.meaning || st.narrationSegment || '').slice(0, 96), 160, ry + 94);
+      });
+    } else if (animStyle === 'animated_flowchart' || sType === 'animated_flowchart') {
+      // 8. STEP-BY-STEP TEACHER-DRAWN FLOWCHART (LOCKED TO ACTIVE AUDIO BEAT)
       const blocks = currentScene.flowBlocks || [];
       const activeIdx = Math.min(Math.max(0, blocks.length - 1), beatIdx);
       const blockW = 300;
@@ -559,7 +1018,7 @@ export function VideoOverviewPlayer({
         pointY: centerY,
       });
     } else {
-      // 3. DEFAULT BOARD TEACHER (LOCKED TO ACTIVE AUDIO BEAT: WRITE -> PAUSE & EXPLAIN)
+      // 9. BOARD TEACHER + OPTIONAL OPENAI ILLUSTRATION
       const groups =
         currentScene.noteGroups && currentScene.noteGroups.length > 0
           ? currentScene.noteGroups
@@ -567,20 +1026,31 @@ export function VideoOverviewPlayer({
 
       const currentGIdx = Math.min(groups.length - 1, beatIdx);
       const isWritingPhase = beatProgress < 0.35;
+      const supportImg = currentScene.assetUrl ? imageCacheRef.current.get(currentScene.assetUrl) : null;
+      const maxLineChars = supportImg ? 42 : 68;
 
-      let cursorY = 230;
+      let cursorY = 240;
       for (let g = 0; g <= currentGIdx; g++) {
         const pts = groups[g].points || [];
         const visiblePts = g < currentGIdx ? pts.length : Math.max(1, Math.ceil((Math.min(0.35, beatProgress) / 0.35) * pts.length));
 
         for (let p = 0; p < Math.min(pts.length, visiblePts); p++) {
           ctx.fillStyle = g === currentGIdx ? '#fde047' : '#e2e8f0';
-          ctx.font = 'bold 34px Georgia, serif';
+          ctx.font = 'bold 32px Georgia, serif';
           ctx.textAlign = 'left';
-          ctx.fillText(`•  ${pts[p].slice(0, 68)}`, 360, cursorY);
-          cursorY += 72;
+          ctx.fillText(`•  ${pts[p].slice(0, maxLineChars)}`, 350, cursorY);
+          cursorY += 70;
         }
-        cursorY += 28;
+        cursorY += 26;
+      }
+
+      if (supportImg) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(1300, 220, 540, 540, 20);
+        ctx.clip();
+        ctx.drawImage(supportImg, 1300, 220, 540, 540);
+        ctx.restore();
       }
 
       const statusText = isWritingPhase
@@ -604,6 +1074,7 @@ export function VideoOverviewPlayer({
         pointY: Math.min(720, Math.max(240, cursorY - 60)),
       });
     }
+    ctx.restore();
   }, [beatIdx, beatProgress, currentScene, elapsedInScene, playing, sceneDuration, sceneIdx, scenes.length, video.topic]);
 
   async function handleDownloadWebm() {

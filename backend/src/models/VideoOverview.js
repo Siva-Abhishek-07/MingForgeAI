@@ -4,7 +4,12 @@ const sceneSchema = new mongoose.Schema(
   {
     sceneNumber: { type: Number, default: 1 },
     sceneTitle: { type: String, required: true },
+    objective: { type: String, default: '' },
     sceneType: { type: String, default: 'board_teacher' },
+    animationStyle: { type: String, default: 'board_teacher' },
+    theme: { type: String, default: 'chalkboard' },
+    cameraMotion: { type: String, default: 'static' },
+    transition: { type: String, default: 'fade' },
     narration: { type: String, required: true },
     captions: { type: String, required: true },
     subtitleText: { type: String, default: '' },
