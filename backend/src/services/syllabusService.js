@@ -624,10 +624,16 @@ async function fetchOnlineTextbookContext(bookTitle, author = '', subjectName = 
   try {
     const gbUrl = `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(query)}&maxResults=2`;
     const olUrl = `https://openlibrary.org/search.json?q=${encodeURIComponent(query)}&limit=2`;
+    const doabUrl = `https://directory.doabooks.org/rest/search?query=${encodeURIComponent(cleanTitle)}&expand=metadata`;
+    const iaUrl = `https://archive.org/advancedsearch.php?q=${encodeURIComponent(`title:(${cleanTitle}) AND mediatype:texts`)}&fl[]=identifier,title,creator,description&rows=2&output=json`;
+    const wbUrl = `https://en.wikibooks.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(cleanTitle)}&srlimit=2&format=json`;
 
-    const [gbRes, olRes] = await Promise.allSettled([
+    const [gbRes, olRes, doabRes, iaRes, wbRes] = await Promise.allSettled([
       fetch(gbUrl, { signal: controller.signal }),
       fetch(olUrl, { signal: controller.signal }),
+      fetch(doabUrl, { signal: controller.signal, headers: { Accept: 'application/json' } }),
+      fetch(iaUrl, { signal: controller.signal }),
+      fetch(wbUrl, { signal: controller.signal }),
     ]);
 
     const sourcesUsed = [];
@@ -664,7 +670,55 @@ async function fetchOnlineTextbookContext(bookTitle, author = '', subjectName = 
       }
     }
 
-    if (sourcesUsed.length === 0) return null;
+    if (doabRes.status === 'fulfilled' && doabRes.value.ok) {
+      const doabList = await doabRes.value.json().catch(() => null);
+      const book = Array.isArray(doabList) ? doabList[0] : null;
+      if (book) {
+        sourcesUsed.push('DOAB Open Access');
+        if (!sourceUrl && book.handle) sourceUrl = `https://directory.doabooks.org/handle/${book.handle}`;
+        const desc = (book.metadata || []).find((m) => m.key === 'dc.description.abstract')?.value;
+        if (desc) snippets.push(`DOAB Open Textbook: ${String(desc).slice(0, 450)}`);
+      }
+    }
+
+    if (iaRes.status === 'fulfilled' && iaRes.value.ok) {
+      const iaData = await iaRes.value.json().catch(() => null);
+      const doc = iaData?.response?.docs?.[0];
+      if (doc) {
+        sourcesUsed.push('Internet Archive');
+        if (!sourceUrl && doc.identifier) sourceUrl = `https://archive.org/details/${doc.identifier}`;
+        if (doc.description) {
+          const descStr = Array.isArray(doc.description) ? doc.description[0] : doc.description;
+          snippets.push(`Archive.org: ${String(descStr).slice(0, 400)}`);
+        }
+      }
+    }
+
+    if (wbRes.status === 'fulfilled' && wbRes.value.ok) {
+      const wbData = await wbRes.value.json().catch(() => null);
+      const hit = wbData?.query?.search?.[0];
+      if (hit) {
+        sourcesUsed.push('Wikibooks');
+        if (!sourceUrl && hit.title) {
+          sourceUrl = `https://en.wikibooks.org/wiki/${encodeURIComponent(hit.title.replace(/ /g, '_'))}`;
+        }
+        if (hit.snippet) {
+          snippets.push(`Wikibooks: ${String(hit.snippet).replace(/<[^>]+>/g, '').slice(0, 350)}`);
+        }
+      }
+    }
+
+    if (sourcesUsed.length === 0) {
+      return {
+        fetchedFrom: 'Not Found',
+        sourceUrl: '',
+        coverUrl: '',
+        topics: [],
+        summary: "Sorry, we can't find the book. I will give important topics if you have conceptual data.",
+        notFound: true,
+        fetchedAt: new Date(),
+      };
+    }
 
     const uniqueTopics = Array.from(new Set(topics)).slice(0, 8);
     const summary =
