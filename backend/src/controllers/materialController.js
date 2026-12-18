@@ -1,6 +1,7 @@
 const StudyMaterial = require('../models/StudyMaterial');
 const Subject = require('../models/Subject');
 const Concept = require('../models/Concept');
+const Syllabus = require('../models/Syllabus');
 const Question = require('../models/Question');
 const TopicMastery = require('../models/TopicMastery');
 const Explanation = require('../models/Explanation');
@@ -198,10 +199,19 @@ async function getSubjectsAndConcepts(req, res, next) {
     const subjectFilter = req.user.isDemo
       ? { $or: [{ userId: req.user._id }, { isDemo: true }] }
       : { userId: req.user._id };
-    const [rawSubjects, rawConcepts] = await Promise.all([
+    const [rawSubjects, rawConcepts, userMaterials, userSyllabi] = await Promise.all([
       Subject.find(subjectFilter).lean(),
       Concept.find({}).sort({ level: 1, name: 1 }).lean(),
+      req.user.isDemo ? Promise.resolve([]) : StudyMaterial.find({ userId: req.user._id }).select('subjectId').lean(),
+      req.user.isDemo ? Promise.resolve([]) : Syllabus.find({ userId: req.user._id }).select('subjectId').lean(),
     ]);
+
+    const activeUserSubjectIds = req.user.isDemo
+      ? null
+      : new Set([
+          ...userMaterials.map((m) => String(m.subjectId)),
+          ...userSyllabi.map((s) => String(s.subjectId)),
+        ]);
 
     // Deduplicate subjects by normalized name, preferring the user's own or first record
     const canonicalByName = new Map();
@@ -209,6 +219,9 @@ async function getSubjectsAndConcepts(req, res, next) {
     const subjects = [];
 
     for (const s of rawSubjects) {
+      if (activeUserSubjectIds && !activeUserSubjectIds.has(String(s._id))) {
+        continue;
+      }
       const key = String(s.name || '').trim().toLowerCase();
       if (!key) continue;
       if (!canonicalByName.has(key)) {

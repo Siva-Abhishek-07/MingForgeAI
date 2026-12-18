@@ -42,9 +42,14 @@ async function generateQuiz(req, res, next) {
       return res.status(400).json({ error: 'Number of questions must be a whole number between 1 and 50.' });
     }
 
-    let subject = subjectId ? await Subject.findById(subjectId) : await Subject.findOne({});
+    const subjectScope = req.user.isDemo
+      ? { $or: [{ userId: req.user._id }, { isDemo: true }] }
+      : { userId: req.user._id };
+    let subject = subjectId
+      ? await Subject.findOne({ _id: subjectId, ...subjectScope })
+      : await Subject.findOne(subjectScope);
     if (!subject) {
-      return res.status(400).json({ error: 'No subject found. Please upload study material or load demo data.' });
+      return res.status(400).json({ error: 'No subject found. Please upload a Study Material PDF or Syllabus PDF first.' });
     }
 
     let concept = conceptId

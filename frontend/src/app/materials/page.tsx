@@ -18,7 +18,7 @@ export default function MaterialsPage() {
   const [uploadMsg, setUploadMsg] = useState('');
 
   const [title, setTitle] = useState('');
-  const [subjectName, setSubjectName] = useState('Data Structures & Algorithms');
+  const [subjectName, setSubjectName] = useState('');
   const [materialType, setMaterialType] = useState<'syllabus' | 'notes' | 'previous_paper'>('notes');
   const [file, setFile] = useState<File | null>(null);
   const [dragActive, setDragActive] = useState(false);
