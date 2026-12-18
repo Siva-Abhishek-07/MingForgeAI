@@ -403,8 +403,20 @@ export function VideoOverviewPlayer({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const w = canvas.width;
-    const h = canvas.height;
+    const logicalW = 960;
+    const logicalH = 360;
+    const pixelScale = Math.max(2, Math.min(3, typeof window !== 'undefined' ? window.devicePixelRatio || 2 : 2));
+    if (canvas.width !== logicalW * pixelScale || canvas.height !== logicalH * pixelScale) {
+      canvas.width = logicalW * pixelScale;
+      canvas.height = logicalH * pixelScale;
+    }
+
+    const w = logicalW;
+    const h = logicalH;
+    ctx.save();
+    ctx.setTransform(pixelScale, 0, 0, pixelScale, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     const progress = Math.min(1, elapsedInScene / sceneDuration);
     const nodes = currentScene.visualData?.nodes || [video.topic];
     const activeNodeIdx = Math.min(nodes.length - 1, Math.floor(progress * nodes.length));
@@ -666,6 +678,7 @@ export function VideoOverviewPlayer({
       ctx.fillText(currentScene.visualData.definition.slice(0, 74), boardCenterX, 286 + defSlide, 455);
       ctx.restore();
     }
+    ctx.restore();
   }, [currentScene, elapsedInScene, isSpeakingNow, playing, sceneDuration, sceneIdx, scenes.length, stylePreset, theme, video.topic]);
 
   function handlePlayPause() {
@@ -735,7 +748,10 @@ ${scenes
   return (
     <div ref={containerRef} className="glass-card overflow-hidden">
       <div className="relative bg-[#090f1e] border-b border-slate-800">
-        <canvas ref={canvasRef} width={960} height={360} className="w-full h-auto block" />
+        <canvas ref={canvasRef} width={1920} height={720} className="w-full h-auto block" />
+        <span className="absolute top-2.5 right-3 px-2 py-0.5 rounded bg-black/60 border border-slate-700 text-[10px] font-bold text-orange-300">
+          HD 1080p+
+        </span>
 
         {showCaptions && (
           <div className="px-4 py-2.5 bg-black/75 border-t border-slate-800 text-center text-xs sm:text-sm text-slate-100">
