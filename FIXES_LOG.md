@@ -57,3 +57,9 @@
 25. **[COMPLETED]** Public landing page (`frontend/src/app/page.tsx`) updated with semantic `<section>`/`<h2>` headings, FAQ block, and contextual internal links.
 26. **[PENDING] [Medium]** Authenticated/auth routes (`/login`, `/register`) lack page-specific `metadata` titles/descriptions.
 27. **[EXTERNAL] [Low/External]** Backlinks (`Links: F` in SEOoptimer) — requires external off-page submissions (GitHub README link, hackathon showcase, Product Hunt, Devpost, LinkedIn) rather than code changes.
+
+## New Features Added & Verified
+28. **[COMPLETED]** AI Mind Map Generator (`/mind-maps`, `POST /api/mindmaps/generate`, `POST /api/mindmaps/expand`, `POST/GET/DELETE /api/mindmaps`).
+    - *Evidence*: Interactive pan/zoom/drag/collapse SVG canvas (`MindMapCanvas.tsx`) with PNG export, AI branch expansion, and user-scoped MongoDB persistence (`MindMap.js`, verified `403` cross-user isolation).
+29. **[COMPLETED]** AI Animated Video Overview Generator (`/video-overviews`, `POST /api/videos/generate`, `POST/GET/DELETE /api/videos`).
+    - *Evidence*: Template-driven HTML/CSS/SVG animation player (`VideoOverviewPlayer.tsx`) with Play/Pause/Restart, `0.5x–2x` speed, browser `speechSynthesis` narration, synchronized captions, fullscreen, HTML export, and user-scoped MongoDB persistence (`VideoOverview.js`).

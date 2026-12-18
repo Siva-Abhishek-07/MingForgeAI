@@ -373,9 +373,296 @@ Return ONLY valid JSON:
   };
 }
 
+function normalizeMindMapNode(node, depth = 0, prefix = 'n') {
+  if (!node || typeof node !== 'object') return null;
+  const label = String(node.label || 'Concept').trim().slice(0, 80);
+  const childrenRaw = Array.isArray(node.children) && depth < 3 ? node.children.slice(0, 6) : [];
+  const children = childrenRaw
+    .map((c, idx) => normalizeMindMapNode(c, depth + 1, `${prefix}-${idx}`))
+    .filter(Boolean);
+
+  return {
+    id: String(node.id || prefix),
+    label,
+    description: String(node.description || '').trim(),
+    examples: Array.isArray(node.examples) ? node.examples.map(String).slice(0, 4) : [],
+    relationships: Array.isArray(node.relationships) ? node.relationships.map(String).slice(0, 4) : [],
+    examFacts: Array.isArray(node.examFacts) ? node.examFacts.map(String).slice(0, 3) : [],
+    children,
+  };
+}
+
+async function generateMindMap({ subject, topic, instructions = '' }) {
+  const client = getGeminiClient();
+  if (client) {
+    try {
+      const prompt = `Create an academic mind map for:
+- Subject: ${subject}
+- Topic: ${topic}
+${instructions ? `- Additional instructions: ${instructions}` : ''}
+
+Return ONLY valid JSON for the root node with 3-5 main branches, each having 2-4 subtopics:
+{
+  "id": "root",
+  "label": "${topic}",
+  "description": "Clear overview of ${topic}",
+  "examples": ["example 1"],
+  "relationships": ["connects to ..."],
+  "examFacts": ["high-yield exam fact"],
+  "children": [
+    {
+      "id": "b1",
+      "label": "Main Branch",
+      "description": "...",
+      "examples": ["..."],
+      "relationships": ["..."],
+      "examFacts": ["..."],
+      "children": [
+        { "id": "b1-1", "label": "Subtopic", "description": "...", "examples": ["..."], "relationships": [], "examFacts": [], "children": [] }
+      ]
+    }
+  ]
+}`;
+
+      const response = await generateWithTimeout({
+        contents: prompt,
+        config: { responseMimeType: 'application/json' },
+        timeoutMs: 20000,
+      });
+
+      const parsed = safeParseJson(response.text);
+      const normalized = normalizeMindMapNode(parsed, 0, 'root');
+      if (normalized && normalized.children.length > 0) {
+        return { tree: normalized, source: 'gemini' };
+      }
+    } catch (err) {
+      console.warn('Gemini mind map generation failed:', err.message);
+    }
+  }
+
+  return {
+    tree: {
+      id: 'root',
+      label: topic,
+      description: `Core overview of ${topic} in ${subject}.`,
+      examples: [`Practical application of ${topic}`],
+      relationships: [`Part of ${subject}`],
+      examFacts: [`Understand definitions, properties, and edge cases of ${topic}.`],
+      children: [
+        {
+          id: 'b1',
+          label: 'Core Principles',
+          description: `Foundational rules and definitions of ${topic}.`,
+          examples: [],
+          relationships: ['Builds foundation for advanced concepts'],
+          examFacts: ['Frequently tested in short-answer questions'],
+          children: [],
+        },
+        {
+          id: 'b2',
+          label: 'Mechanism & Workflow',
+          description: `Step-by-step operation of ${topic}.`,
+          examples: [],
+          relationships: ['Depends on Core Principles'],
+          examFacts: ['Trace step-by-step for numerical/diagram questions'],
+          children: [],
+        },
+        {
+          id: 'b3',
+          label: 'Applications & Trade-offs',
+          description: `Where ${topic} is used and its advantages/limitations.`,
+          examples: [],
+          relationships: ['Compared with alternative approaches'],
+          examFacts: ['Commonly asked in comparison questions'],
+          children: [],
+        },
+      ],
+    },
+    source: 'fallback',
+  };
+}
+
+async function expandMindMapBranch({ subject, topic, nodeLabel }) {
+  const client = getGeminiClient();
+  if (client) {
+    try {
+      const prompt = `Expand the concept "${nodeLabel}" under topic "${topic}" (${subject}) into 2-4 subtopics.
+Return ONLY a JSON array of child nodes:
+[
+  { "id": "exp-1", "label": "...", "description": "...", "examples": ["..."], "relationships": ["..."], "examFacts": ["..."], "children": [] }
+]`;
+      const response = await generateWithTimeout({
+        contents: prompt,
+        config: { responseMimeType: 'application/json' },
+        timeoutMs: 14000,
+      });
+      const parsed = safeParseJson(response.text);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return {
+          children: parsed.map((n, i) => normalizeMindMapNode(n, 2, `exp-${Date.now()}-${i}`)).filter(Boolean),
+          source: 'gemini',
+        };
+      }
+    } catch (err) {
+      console.warn('Gemini branch expansion failed:', err.message);
+    }
+  }
+
+  return {
+    children: [
+      {
+        id: `exp-${Date.now()}-1`,
+        label: `${nodeLabel} — Key Rule`,
+        description: `Essential invariant or rule for ${nodeLabel}.`,
+        examples: [],
+        relationships: [`Detail of ${nodeLabel}`],
+        examFacts: [],
+        children: [],
+      },
+      {
+        id: `exp-${Date.now()}-2`,
+        label: `${nodeLabel} — Example`,
+        description: `Concrete example demonstrating ${nodeLabel}.`,
+        examples: [],
+        relationships: [`Illustrates ${nodeLabel}`],
+        examFacts: [],
+        children: [],
+      },
+    ],
+    source: 'fallback',
+  };
+}
+
+async function generateVideoOverview({ subject, topic, level = 'Intermediate', durationMinutes = 2, language = 'English' }) {
+  const sceneCount = durationMinutes >= 5 ? 8 : durationMinutes >= 3 ? 6 : durationMinutes >= 2 ? 5 : 4;
+  const totalSeconds = durationMinutes * 60;
+  const perSceneSec = Math.max(10, Math.round(totalSeconds / sceneCount));
+  const allowedTypes = ['intro', 'flow', 'phases', 'comparison', 'timeline', 'summary'];
+
+  const client = getGeminiClient();
+  if (client) {
+    try {
+      const prompt = `Create a structured educational animated video script in ${language} for:
+- Subject: ${subject}
+- Topic: ${topic}
+- Level: ${level}
+- Target Duration: ${durationMinutes} minute(s) (${sceneCount} scenes)
+
+Return ONLY valid JSON:
+{
+  "title": "...",
+  "introduction": "...",
+  "objectives": ["...", "..."],
+  "scenes": [
+    {
+      "sceneTitle": "...",
+      "narration": "Clear spoken explanation for ${language} narration",
+      "captions": "Concise on-screen caption",
+      "visualType": "intro | flow | phases | comparison | timeline | summary",
+      "visualData": {
+        "nodes": ["Step 1", "Step 2", "Step 3"],
+        "highlight": "Key concept to emphasize",
+        "definition": "Important definition or formula"
+      },
+      "animationInstructions": "Brief visual motion cue",
+      "duration": ${perSceneSec}
+    }
+  ],
+  "summary": "...",
+  "keyTakeaways": ["...", "..."]
+}`;
+
+      const response = await generateWithTimeout({
+        contents: prompt,
+        config: { responseMimeType: 'application/json' },
+        timeoutMs: 22000,
+      });
+
+      const parsed = safeParseJson(response.text);
+      if (parsed && Array.isArray(parsed.scenes) && parsed.scenes.length > 0) {
+        const scenes = parsed.scenes.slice(0, 10).map((s, idx) => ({
+          sceneTitle: String(s.sceneTitle || `Scene ${idx + 1}`),
+          narration: String(s.narration || s.captions || ''),
+          captions: String(s.captions || s.narration || ''),
+          visualType: allowedTypes.includes(s.visualType) ? s.visualType : 'flow',
+          visualData: {
+            nodes: Array.isArray(s.visualData?.nodes) ? s.visualData.nodes.map(String).slice(0, 5) : [topic],
+            highlight: String(s.visualData?.highlight || s.sceneTitle || topic),
+            definition: String(s.visualData?.definition || ''),
+          },
+          animationInstructions: String(s.animationInstructions || 'Step-by-step reveal'),
+          duration: Math.min(60, Math.max(8, Number(s.duration) || perSceneSec)),
+        }));
+
+        return {
+          title: String(parsed.title || `${topic} — Visual Overview`),
+          introduction: String(parsed.introduction || ''),
+          objectives: Array.isArray(parsed.objectives) ? parsed.objectives.map(String).slice(0, 4) : [],
+          scenes,
+          summary: String(parsed.summary || ''),
+          keyTakeaways: Array.isArray(parsed.keyTakeaways) ? parsed.keyTakeaways.map(String).slice(0, 5) : [],
+          source: 'gemini',
+        };
+      }
+    } catch (err) {
+      console.warn('Gemini video overview generation failed:', err.message);
+    }
+  }
+
+  return {
+    title: `${topic} — Animated Overview`,
+    introduction: `A ${level}-level visual walkthrough of ${topic} in ${subject}.`,
+    objectives: [`Understand core mechanics of ${topic}`, `Identify key exam takeaways`],
+    scenes: [
+      {
+        sceneTitle: `Introduction to ${topic}`,
+        narration: `Welcome! Today we explore ${topic} in ${subject} at the ${level} level.`,
+        captions: `Introduction to ${topic} (${subject})`,
+        visualType: 'intro',
+        visualData: { nodes: [subject, topic, level], highlight: topic, definition: `Core concept in ${subject}` },
+        animationInstructions: 'Fade in central concept',
+        duration: perSceneSec,
+      },
+      {
+        sceneTitle: 'Step-by-Step Mechanism',
+        narration: `${topic} operates through structured stages where each step preserves key invariants.`,
+        captions: 'How the mechanism flows step by step',
+        visualType: 'flow',
+        visualData: { nodes: ['Input / State', 'Core Operation', 'Verified Output'], highlight: 'Core Operation', definition: '' },
+        animationInstructions: 'Sequential node highlight',
+        duration: perSceneSec,
+      },
+      {
+        sceneTitle: 'Key Phases & Timeline',
+        narration: `Notice how the phases transition in order without violating constraints.`,
+        captions: 'Phase progression and constraints',
+        visualType: 'timeline',
+        visualData: { nodes: ['Phase 1: Setup', 'Phase 2: Execution', 'Phase 3: Completion'], highlight: 'Phase 2: Execution', definition: '' },
+        animationInstructions: 'Timeline progression',
+        duration: perSceneSec,
+      },
+      {
+        sceneTitle: 'Summary & Exam Takeaways',
+        narration: `To summarize ${topic}, focus on its core rule, edge cases, and real-world applications.`,
+        captions: `Key exam takeaways for ${topic}`,
+        visualType: 'summary',
+        visualData: { nodes: ['Core Definition', 'Key Invariant', 'Exam Edge Cases'], highlight: 'Key Invariant', definition: '' },
+        animationInstructions: 'Summary card reveal',
+        duration: perSceneSec,
+      },
+    ],
+    summary: `${topic} is a foundational concept in ${subject}.`,
+    keyTakeaways: [`Review ${topic} definitions`, `Practice step-by-step traces`],
+    source: 'fallback',
+  };
+}
+
 module.exports = {
   extractTopicsFromMaterial,
   generateQuizQuestions,
   generatePersonalizedExplanation,
   answerAssistantQuestion,
+  generateMindMap,
+  expandMindMapBranch,
+  generateVideoOverview,
 };

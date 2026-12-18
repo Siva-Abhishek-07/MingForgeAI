@@ -19,6 +19,8 @@ import {
   Timer,
   Layers,
   MessageSquare,
+  Network,
+  Clapperboard,
   Sun,
   Moon,
 } from 'lucide-react';
@@ -28,6 +30,8 @@ const studentNav = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/materials', label: 'Study Materials', icon: FileUp },
   { href: '/quiz', label: 'AI Quiz & Diagnosis', icon: Sparkles },
+  { href: '/mind-maps', label: 'AI Mind Maps', icon: Network },
+  { href: '/video-overviews', label: 'AI Video Overviews', icon: Clapperboard },
   { href: '/focus', label: 'Focus Mode', icon: Timer },
   { href: '/flashcards', label: 'Revision Cards', icon: Layers },
   { href: '/assistant', label: 'AI Study Assistant', icon: MessageSquare },
