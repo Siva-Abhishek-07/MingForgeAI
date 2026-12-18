@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { LoadingCard, ErrorBanner } from '@/components/StatusStates';
+import { TextbookPreviewModal } from '@/components/TextbookPreviewModal';
 import { apiFetch } from '@/lib/api';
 
 export default function SelectTopicsPage() {
@@ -33,6 +34,28 @@ export default function SelectTopicsPage() {
   const [perPage, setPerPage] = useState(5);
   const [customPerPage, setCustomPerPage] = useState('5');
   const [isCustomLimit, setIsCustomLimit] = useState(false);
+
+  const [previewBook, setPreviewBook] = useState<any>(null);
+  const [previewData, setPreviewData] = useState<any>(null);
+  const [loadingPreview, setLoadingPreview] = useState(false);
+
+  async function handleOpenBookPreview(book: any) {
+    setSelectedTextbook(book.title);
+    setPreviewBook(book);
+    setPreviewData(null);
+    try {
+      setLoadingPreview(true);
+      const res = await apiFetch<{ preview: any }>(`/syllabus/${syllabusId}/textbook-preview`, {
+        method: 'POST',
+        body: JSON.stringify({ textbookTitle: book.title }),
+      });
+      setPreviewData(res.preview);
+    } catch (err: any) {
+      setError(err.message || 'Failed to load textbook preview');
+    } finally {
+      setLoadingPreview(false);
+    }
+  }
 
   useEffect(() => {
     async function load() {
@@ -183,7 +206,7 @@ export default function SelectTopicsPage() {
                     <button
                       key={`${book.title}-${idx}`}
                       type="button"
-                      onClick={() => setSelectedTextbook(book.title)}
+                      onClick={() => handleOpenBookPreview(book)}
                       className={`text-left p-3 rounded-xl border transition space-y-1 ${
                         selectedTextbook === book.title
                           ? 'bg-orange-500/10 border-orange-500/60'
@@ -341,6 +364,15 @@ export default function SelectTopicsPage() {
             </div>
           </>
         )}
+
+        <TextbookPreviewModal
+          book={previewBook}
+          preview={previewData}
+          loading={loadingPreview}
+          isSelected={previewBook?.title === selectedTextbook}
+          onSelectBook={(title) => setSelectedTextbook(title)}
+          onClose={() => setPreviewBook(null)}
+        />
       </div>
     </AppShell>
   );

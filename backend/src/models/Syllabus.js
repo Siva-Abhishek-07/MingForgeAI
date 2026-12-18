@@ -113,6 +113,21 @@ const subtopicActionCacheSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const textbookPreviewCacheSchema = new mongoose.Schema(
+  {
+    cacheKey: { type: String, required: true },
+    textbookTitle: { type: String, required: true },
+    summary: { type: String, default: '' },
+    strengths: [{ type: String }],
+    bestFor: { type: String, default: '' },
+    chaptersCovered: [{ type: String }],
+    sampleStudyTip: { type: String, default: '' },
+    source: { type: String, default: 'gemini' },
+    createdAt: { type: Date, default: Date.now },
+  },
+  { _id: false }
+);
+
 const syllabusSchema = new mongoose.Schema(
   {
     userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
@@ -128,6 +143,7 @@ const syllabusSchema = new mongoose.Schema(
     inferredSubtopicsCache: [inferredSubtopicsCacheSchema],
     explanationCache: [explanationCacheSchema],
     subtopicActionsCache: [subtopicActionCacheSchema],
+    textbookPreviewsCache: [textbookPreviewCacheSchema],
     aiExtractionSource: { type: String, enum: ['gemini', 'heuristic-fallback'], default: 'gemini' },
   },
   { timestamps: true }

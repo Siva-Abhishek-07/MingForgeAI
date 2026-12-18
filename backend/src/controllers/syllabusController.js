@@ -9,6 +9,7 @@ const {
   inferSubtopicsForTopic,
   generateStudentFriendlyExplanation,
   getOrGenerateSubtopicAction,
+  getOrGenerateTextbookPreview,
   makeCacheKey,
 } = require('../services/syllabusService');
 const { updateBktMastery } = require('../services/bktService');
@@ -459,6 +460,29 @@ async function explainSubtopic(req, res, next) {
   }
 }
 
+async function previewTextbook(req, res, next) {
+  try {
+    const { textbookTitle } = req.body || {};
+    if (!textbookTitle || !String(textbookTitle).trim()) {
+      return res.status(400).json({ error: 'textbookTitle is required.' });
+    }
+
+    const syllabus = await Syllabus.findOne({ _id: req.params.id, userId: req.user._id });
+    if (!syllabus) {
+      return res.status(404).json({ error: 'Syllabus not found.' });
+    }
+
+    const book = (syllabus.textbooks || []).find(
+      (b) => b.title.toLowerCase() === String(textbookTitle).trim().toLowerCase()
+    ) || { title: String(textbookTitle).trim(), category: 'textbook' };
+
+    const result = await getOrGenerateTextbookPreview({ syllabus, book });
+    res.json({ book, ...result });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   uploadSyllabus,
   listSyllabi,
@@ -472,4 +496,5 @@ module.exports = {
   explainSubtopic,
   runSubtopicAction,
   recordSubtopicQuizAttempt,
+  previewTextbook,
 };

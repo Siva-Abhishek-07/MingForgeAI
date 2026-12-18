@@ -656,6 +656,90 @@ async function getOrGenerateSubtopicAction({
   return { payload, cached: false, source };
 }
 
+async function getOrGenerateTextbookPreview({ syllabus, book }) {
+  const bookTitle = String(book?.title || '').trim();
+  const cacheKey = makeCacheKey(syllabus._id, 'preview', bookTitle);
+  const cached = (syllabus.textbookPreviewsCache || []).find((c) => c.cacheKey === cacheKey);
+  if (cached) {
+    return { preview: cached, cached: true };
+  }
+
+  const client = getGeminiClient();
+  const syllabusTopicsList = (syllabus.topics || [])
+    .slice(0, 10)
+    .map((t) => t.title)
+    .join(', ');
+
+  let data = null;
+  let source = 'fallback';
+
+  if (client && bookTitle) {
+    try {
+      const prompt = `Provide a concise, student-friendly academic preview of the textbook "${bookTitle}"${
+        book?.author ? ` by ${book.author}` : ''
+      } for the course "${syllabus.subjectName}" (syllabus topics: ${syllabusTopicsList || 'core topics'}).
+
+Return ONLY valid JSON:
+{
+  "summary": "2-3 sentences describing the book's coverage, depth, and teaching style",
+  "strengths": ["3 concise student-friendly strengths"],
+  "bestFor": "1 sentence explaining which topics or learning goals this book excels at",
+  "chaptersCovered": ["4 to 6 key chapters/sections from this book that match the syllabus"],
+  "sampleStudyTip": "1 practical tip on how to study effectively using this textbook"
+}`;
+
+      const response = await generateWithTimeout({
+        contents: prompt,
+        config: { responseMimeType: 'application/json' },
+        timeoutMs: 14000,
+      });
+
+      const parsed = safeParseJson(response.text);
+      if (parsed && parsed.summary) {
+        data = {
+          summary: String(parsed.summary),
+          strengths: Array.isArray(parsed.strengths) ? parsed.strengths.slice(0, 4).map(String) : [],
+          bestFor: String(parsed.bestFor || ''),
+          chaptersCovered: Array.isArray(parsed.chaptersCovered)
+            ? parsed.chaptersCovered.slice(0, 6).map(String)
+            : [],
+          sampleStudyTip: String(parsed.sampleStudyTip || ''),
+        };
+        source = 'gemini';
+      }
+    } catch (err) {
+      console.warn('Gemini textbook preview failed, using fallback:', err.message);
+    }
+  }
+
+  if (!data) {
+    data = {
+      summary: `${bookTitle}${book?.author ? ` by ${book.author}` : ''} is a ${
+        book?.category === 'reference' ? 'reference book' : 'core textbook'
+      } listed in your ${syllabus.subjectName} syllabus.`,
+      strengths: [
+        'Covers core definitions and foundational theory for exam preparation',
+        'Provides structured examples aligned with university units',
+        'Useful for building conceptual clarity across syllabus topics',
+      ],
+      bestFor: `Students studying ${syllabus.subjectName} who want structured chapter-by-chapter coverage.`,
+      chaptersCovered: (syllabus.topics || []).slice(0, 5).map((t) => t.title),
+      sampleStudyTip: 'Read the chapter summary and worked examples first, then test yourself using MindForge Quizzes.',
+    };
+  }
+
+  const entry = {
+    cacheKey,
+    textbookTitle: bookTitle,
+    ...data,
+    source,
+  };
+  syllabus.textbookPreviewsCache.push(entry);
+  await syllabus.save();
+
+  return { preview: entry, cached: false };
+}
+
 module.exports = {
   makeCacheKey,
   paginateItems,
@@ -663,4 +747,5 @@ module.exports = {
   inferSubtopicsForTopic,
   generateStudentFriendlyExplanation,
   getOrGenerateSubtopicAction,
+  getOrGenerateTextbookPreview,
 };

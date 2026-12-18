@@ -25,6 +25,7 @@ import {
 import { AppShell } from '@/components/AppShell';
 import { LoadingCard, ErrorBanner } from '@/components/StatusStates';
 import { TextbookDiagram } from '@/components/TextbookDiagram';
+import { TextbookPreviewModal } from '@/components/TextbookPreviewModal';
 import { apiFetch } from '@/lib/api';
 
 type Language = 'English' | 'Telugu' | 'Hindi';
@@ -59,6 +60,29 @@ export default function SyllabusExplorerPage() {
   const [explanationCached, setExplanationCached] = useState(false);
   const [loadingExplanation, setLoadingExplanation] = useState(false);
   const [showCheckAnswer, setShowCheckAnswer] = useState(false);
+
+  const [previewBook, setPreviewBook] = useState<any>(null);
+  const [previewData, setPreviewData] = useState<any>(null);
+  const [loadingPreview, setLoadingPreview] = useState(false);
+
+  async function handleOpenBookPreview(book: any) {
+    if (!activeSyllabus) return;
+    setSelectedTextbook(book.title);
+    setPreviewBook(book);
+    setPreviewData(null);
+    try {
+      setLoadingPreview(true);
+      const res = await apiFetch<{ preview: any }>(`/syllabus/${activeSyllabus._id}/textbook-preview`, {
+        method: 'POST',
+        body: JSON.stringify({ textbookTitle: book.title }),
+      });
+      setPreviewData(res.preview);
+    } catch (err: any) {
+      setError(err.message || 'Failed to load textbook preview');
+    } finally {
+      setLoadingPreview(false);
+    }
+  }
 
   function selectSyllabus(syl: any) {
     setActiveSyllabus(syl);
@@ -389,7 +413,7 @@ export default function SyllabusExplorerPage() {
                       <button
                         key={`${book.title}-${idx}`}
                         type="button"
-                        onClick={() => setSelectedTextbook(book.title)}
+                        onClick={() => handleOpenBookPreview(book)}
                         className={`text-left p-4 rounded-xl border transition space-y-1.5 ${
                           isSelected
                             ? 'bg-orange-500/10 border-orange-500/60'
@@ -753,6 +777,15 @@ export default function SyllabusExplorerPage() {
             )}
           </div>
         )}
+
+        <TextbookPreviewModal
+          book={previewBook}
+          preview={previewData}
+          loading={loadingPreview}
+          isSelected={previewBook?.title === selectedTextbook}
+          onSelectBook={(title) => setSelectedTextbook(title)}
+          onClose={() => setPreviewBook(null)}
+        />
       </div>
     </AppShell>
   );
