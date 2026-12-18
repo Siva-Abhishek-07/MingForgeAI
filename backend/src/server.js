@@ -53,7 +53,7 @@ app.get('/', (req, res) => {
 app.get('/api', (req, res) => {
   res.json({
     status: 'ok',
-    service: 'MindForge AI API',
+    service: 'MindForge AI Backend',
     health: '/api/health',
   });
 });
