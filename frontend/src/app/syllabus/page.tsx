@@ -283,7 +283,7 @@ export default function SyllabusExplorerPage() {
               {file ? `Selected: ${file.name}` : 'Drag & drop your Syllabus PDF here, or click to browse'}
             </p>
             <p className="text-[11px] text-slate-400 mt-1">
-              Supports multi-column university syllabi with Units/Modules and Textbooks/References sections.
+              Supports multi-column university syllabus PDFs with Units/Modules and Textbooks/References sections.
             </p>
           </div>
 
@@ -317,11 +317,11 @@ export default function SyllabusExplorerPage() {
           </div>
         </form>
 
-        {loadingList && <LoadingCard message="Loading your saved syllabi..." />}
+        {loadingList && <LoadingCard message="Loading your saved syllabuses..." />}
 
         {!loadingList && syllabi.length > 0 && (
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold text-slate-400 mr-1">Your Syllabi:</span>
+            <span className="text-xs font-semibold text-slate-400 mr-1">Your Syllabuses:</span>
             {syllabi.map((s) => (
               <div
                 key={s._id}
