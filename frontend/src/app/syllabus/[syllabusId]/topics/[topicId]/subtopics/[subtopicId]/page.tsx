@@ -22,6 +22,7 @@ import {
   Globe,
   PenTool,
   BookMarked,
+  FileText,
 } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { LoadingCard, ErrorBanner } from '@/components/StatusStates';
@@ -30,9 +31,10 @@ import { VideoOverviewPlayer } from '@/components/VideoOverviewPlayer';
 import { TextbookDiagram } from '@/components/TextbookDiagram';
 import { FlipFlashcard } from '@/components/FlipFlashcard';
 import { HandwrittenShortNotesCard, ShortNotesData } from '@/components/HandwrittenShortNotesCard';
+import { SyllabusPreviousPapersPanel } from '@/components/SyllabusPreviousPapersPanel';
 import { apiFetch } from '@/lib/api';
 
-type HubTab = 'explanation' | 'quiz' | 'flashcards' | 'mindmap' | 'animation' | 'planner';
+type HubTab = 'explanation' | 'pyq' | 'quiz' | 'flashcards' | 'mindmap' | 'animation' | 'planner';
 type Language = 'English' | 'Telugu' | 'Hindi';
 type ExplainView = 'all' | 'textbook' | 'handwritten' | 'student';
 
@@ -248,6 +250,7 @@ export default function SubtopicActionHubPage() {
 
   const tabs: { id: HubTab; label: string; icon: any }[] = [
     { id: 'explanation', label: 'Explanation', icon: BookOpen },
+    { id: 'pyq', label: 'Previous Papers', icon: FileText },
     { id: 'quiz', label: 'Quizzes', icon: HelpCircle },
     { id: 'flashcards', label: 'Flashcards', icon: Layers },
     { id: 'mindmap', label: 'Mind Map', icon: Network },
@@ -536,6 +539,18 @@ export default function SubtopicActionHubPage() {
               </div>
             ) : null}
           </div>
+        )}
+
+        {/* TAB: PREVIOUS PAPERS */}
+        {activeTab === 'pyq' && (
+          <SyllabusPreviousPapersPanel
+            syllabusId={syllabusId}
+            subjectName={syllabusMeta?.subjectName || ''}
+            textbookTitle={textbookTitle}
+            unitNumber={topic?.unitLabel}
+            topicTitle={topic?.title}
+            subtopicTitle={subtopicTitle}
+          />
         )}
 
         {/* TAB 2: QUIZZES */}

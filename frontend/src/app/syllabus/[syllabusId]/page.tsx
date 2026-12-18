@@ -22,6 +22,7 @@ import {
 import { AppShell } from '@/components/AppShell';
 import { LoadingCard, ErrorBanner } from '@/components/StatusStates';
 import { TextbookPreviewModal } from '@/components/TextbookPreviewModal';
+import { SyllabusPreviousPapersPanel } from '@/components/SyllabusPreviousPapersPanel';
 import { apiFetch } from '@/lib/api';
 
 export default function SyllabusWorkspacePage() {
@@ -673,6 +674,12 @@ export default function SyllabusWorkspacePage() {
                 })}
               </div>
             </div>
+
+            <SyllabusPreviousPapersPanel
+              syllabusId={syllabusId}
+              subjectName={syllabus.subjectName}
+              textbookTitle={selectedTextbook}
+            />
           </>
         ) : null}
 

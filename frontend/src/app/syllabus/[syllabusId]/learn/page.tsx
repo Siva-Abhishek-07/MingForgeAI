@@ -21,6 +21,7 @@ import {
   Lightbulb,
   AlertTriangle,
   GraduationCap,
+  FileText,
 } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { LoadingCard, ErrorBanner, EmptyState } from '@/components/StatusStates';
@@ -29,9 +30,10 @@ import { HandwrittenShortNotesCard, ShortNotesData } from '@/components/Handwrit
 import { MindMapCanvas } from '@/components/MindMapCanvas';
 import { VideoOverviewPlayer } from '@/components/VideoOverviewPlayer';
 import { FlipFlashcard } from '@/components/FlipFlashcard';
+import { SyllabusPreviousPapersPanel } from '@/components/SyllabusPreviousPapersPanel';
 import { apiFetch } from '@/lib/api';
 
-type LearnTab = 'explanation' | 'notes' | 'quiz' | 'flashcards' | 'mindmap' | 'animation';
+type LearnTab = 'explanation' | 'notes' | 'pyq' | 'quiz' | 'flashcards' | 'mindmap' | 'animation';
 type Language = 'English' | 'Telugu' | 'Hindi';
 
 interface SelectedItem {
@@ -197,7 +199,7 @@ export default function SyllabusLearnWorkspacePage() {
 
   async function handleActionTab(tab: LearnTab) {
     setActiveTab(tab);
-    if (!currentItem || tab === 'explanation' || tab === 'notes') return;
+    if (!currentItem || tab === 'explanation' || tab === 'notes' || tab === 'pyq') return;
     const actionType = tab === 'quiz' ? 'quiz' : tab === 'flashcards' ? 'flashcards' : tab === 'mindmap' ? 'mindmap' : 'animation';
 
     if (
@@ -420,6 +422,7 @@ export default function SyllabusLearnWorkspacePage() {
                           [
                             { id: 'explanation', label: 'Textbook & Diagrams', icon: BookOpen },
                             { id: 'notes', label: 'Handwritten Notes', icon: PenTool },
+                            { id: 'pyq', label: 'Previous Questions', icon: FileText },
                             { id: 'quiz', label: 'AI Quiz', icon: HelpCircle },
                             { id: 'flashcards', label: 'Flashcards', icon: Layers },
                             { id: 'mindmap', label: 'Mind Map', icon: Network },
@@ -533,6 +536,18 @@ export default function SyllabusLearnWorkspacePage() {
                     ) : shortNotes ? (
                       <HandwrittenShortNotesCard notes={shortNotes} />
                     ) : null
+                  )}
+
+                  {/* TAB: PREVIOUS PAPER QUESTIONS (SCOPED TO TOPIC & SUBTOPIC) */}
+                  {activeTab === 'pyq' && (
+                    <SyllabusPreviousPapersPanel
+                      syllabusId={syllabusId}
+                      subjectName={syllabus?.subjectName || ''}
+                      textbookTitle={selectedBook}
+                      unitNumber={currentItem.unitNumber}
+                      topicTitle={currentItem.topicTitle}
+                      subtopicTitle={currentItem.subtopicTitle}
+                    />
                   )}
 
                   {/* TAB: QUIZ */}

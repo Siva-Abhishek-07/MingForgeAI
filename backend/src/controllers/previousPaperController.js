@@ -113,8 +113,11 @@ async function uploadPreviousPapers(req, res, next) {
 
 async function getPreviousPapersDashboard(req, res, next) {
   try {
-    const [papers, syllabi] = await Promise.all([
-      PreviousPaper.find({ userId: req.user._id })
+    const { syllabusId, topic, subtopic, unit } = req.query || {};
+    const paperFilter = { userId: req.user._id };
+
+    const [allPapers, syllabi] = await Promise.all([
+      PreviousPaper.find(paperFilter)
         .select('-extractedText')
         .sort({ createdAt: -1 })
         .lean(),
@@ -123,10 +126,20 @@ async function getPreviousPapersDashboard(req, res, next) {
         .lean(),
     ]);
 
+    let papers = allPapers;
+    if (syllabusId) {
+      const targetSyl = syllabi.find((s) => String(s._id) === String(syllabusId));
+      papers = allPapers.filter(
+        (p) =>
+          String(p.syllabusId || '') === String(syllabusId) ||
+          (targetSyl && p.subjectName?.toLowerCase() === targetSyl.subjectName?.toLowerCase())
+      );
+    }
+
     const analysis = analyzePapersAndQuestions(papers, syllabi);
 
     // Flatten questions enriched with paper metadata + importance/repetition group info
-    const questions = [];
+    let questions = [];
     for (const paper of papers) {
       for (const q of paper.questions || []) {
         const grp = analysis.groupSummaryMap.get(`${String(paper._id)}:${q.id}`);
@@ -148,6 +161,29 @@ async function getPreviousPapersDashboard(req, res, next) {
           similarityGroupId: grp?.groupId || null,
         });
       }
+    }
+
+    // Optional topic / subtopic / unit scoping for Syllabus Explorer
+    if (topic || subtopic || unit) {
+      const topicNeedle = String(topic || '').trim().toLowerCase();
+      const subNeedle = String(subtopic || '').trim().toLowerCase();
+      const unitNeedle = String(unit || '').trim().toLowerCase();
+      const keywords = `${topicNeedle} ${subNeedle}`
+        .replace(/[^a-z0-9+]+/g, ' ')
+        .split(/\s+/)
+        .filter((w) => w.length >= 3);
+
+      questions = questions.filter((q) => {
+        const qText = `${q.mainQuestion} ${(q.mappedTopics || []).join(' ')} ${(q.mappedSubtopics || []).join(' ')}`.toLowerCase();
+        const qUnit = String(q.mappedUnit || q.explicitUnit || '').toLowerCase();
+        if (subNeedle && qText.includes(subNeedle)) return true;
+        if (topicNeedle && (q.mappedTopics || []).some((t) => t.toLowerCase().includes(topicNeedle) || topicNeedle.includes(t.toLowerCase()))) {
+          return true;
+        }
+        if (unitNeedle && qUnit.includes(unitNeedle)) return true;
+        if (keywords.length > 0 && keywords.some((kw) => qText.includes(kw))) return true;
+        return false;
+      });
     }
 
     res.json({

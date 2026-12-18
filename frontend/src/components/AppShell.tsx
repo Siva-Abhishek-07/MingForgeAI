@@ -32,7 +32,6 @@ const studentNav = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/materials', label: 'Study Materials', icon: FileUp },
   { href: '/syllabus', label: 'Syllabus Explorer', icon: BookOpen },
-  { href: '/previous-papers', label: 'Previous Papers', icon: FileText },
   { href: '/quiz', label: 'AI Quiz & Diagnosis', icon: Sparkles },
   { href: '/mind-maps', label: 'AI Mind Maps', icon: Network },
   { href: '/video-overviews', label: 'AI Video Overviews', icon: Clapperboard },
