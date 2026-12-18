@@ -1,6 +1,6 @@
 const StudyMaterial = require('../models/StudyMaterial');
 const Concept = require('../models/Concept');
-const { generatePersonalizedExplanation } = require('../services/aiService');
+const { generatePersonalizedExplanation, answerAssistantQuestion } = require('../services/aiService');
 const { tracePrerequisiteGap } = require('../services/prerequisiteService');
 
 async function explainMistake(req, res, next) {
@@ -65,7 +65,35 @@ async function diagnosePrerequisites(req, res, next) {
   }
 }
 
+async function chatAssistant(req, res, next) {
+  try {
+    const { question, topic = '', language = 'English' } = req.body || {};
+    if (!question || !String(question).trim()) {
+      return res.status(400).json({ error: 'question is required.' });
+    }
+
+    const mats = await StudyMaterial.find({
+      $or: [{ userId: req.user._id }, { isDemo: true }],
+    })
+      .limit(2)
+      .lean();
+    const materialContext = mats.map((m) => m.extractedText).join('\n');
+
+    const result = await answerAssistantQuestion({
+      question: String(question).trim(),
+      topic: String(topic || '').trim(),
+      language,
+      materialContext,
+    });
+
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   explainMistake,
   diagnosePrerequisites,
+  chatAssistant,
 };

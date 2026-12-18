@@ -317,8 +317,53 @@ Return ONLY valid JSON with these exact keys:
   return { explanation: savedFallback, cached: false };
 }
 
+async function answerAssistantQuestion({ question, topic = '', language = 'English', materialContext = '' }) {
+  const client = getGeminiClient();
+  const hasMaterial = Boolean(materialContext && materialContext.trim().length > 30);
+
+  if (client) {
+    try {
+      const prompt = `You are MindForge AI's helpful Study Assistant. Answer the student's question directly, accurately, and concisely in ${language}.
+${topic ? `Optional subject/topic context: ${topic}` : ''}
+${hasMaterial ? `Uploaded study material excerpt (use only if relevant to the question):\n${materialContext.slice(0, 2500)}` : ''}
+
+Student's question: ${question}
+
+Return ONLY valid JSON:
+{
+  "answer": "Clear direct answer to the student's question",
+  "example": "A brief helpful example (optional, or empty string)"
+}`;
+
+      const response = await generateWithTimeout({
+        contents: prompt,
+        config: { responseMimeType: 'application/json' },
+        timeoutMs: 12000,
+      });
+
+      const parsed = safeParseJson(response.text);
+      if (parsed && parsed.answer) {
+        return {
+          answer: parsed.answer,
+          example: parsed.example || '',
+          source: 'gemini',
+        };
+      }
+    } catch (err) {
+      console.warn('Gemini assistant chat failed:', err.message);
+    }
+  }
+
+  return {
+    answer: `Unable to reach live AI right now to answer "${question}". Please try again shortly.`,
+    example: '',
+    source: 'fallback',
+  };
+}
+
 module.exports = {
   extractTopicsFromMaterial,
   generateQuizQuestions,
   generatePersonalizedExplanation,
+  answerAssistantQuestion,
 };

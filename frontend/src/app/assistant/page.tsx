@@ -7,7 +7,7 @@ import { apiFetch } from '@/lib/api';
 
 export default function AssistantPage() {
   const [question, setQuestion] = useState('');
-  const [topic, setTopic] = useState('Binary Search Trees');
+  const [topic, setTopic] = useState('');
   const [language, setLanguage] = useState<'English' | 'Telugu' | 'Hindi'>('English');
   const [loading, setLoading] = useState(false);
   const [messages, setMessages] = useState<{ role: 'user' | 'ai'; text: string; example?: string }[]>([]);
@@ -21,15 +21,11 @@ export default function AssistantPage() {
     setLoading(true);
 
     try {
-      const res = await apiFetch<{ explanation: any }>('/ai/explain', {
+      const res = await apiFetch<{ answer: string; example?: string }>('/ai/chat', {
         method: 'POST',
         body: JSON.stringify({
-          conceptName: topic,
-          questionText: qText,
-          studentAnswered: qText,
-          correctAnswer: `Key concept in ${topic}`,
-          misconceptionLabel: `Student question: ${qText}`,
-          missingPrerequisiteConcept: topic,
+          question: qText,
+          topic,
           language,
         }),
       });
@@ -37,8 +33,8 @@ export default function AssistantPage() {
         ...prev,
         {
           role: 'ai',
-          text: res.explanation.simpleExplanation,
-          example: res.explanation.realWorldExample,
+          text: res.answer,
+          example: res.example,
         },
       ]);
     } catch (err: any) {
@@ -109,7 +105,7 @@ export default function AssistantPage() {
             <input
               value={topic}
               onChange={(e) => setTopic(e.target.value)}
-              placeholder="Topic"
+              placeholder="Topic (optional)"
               className="sm:w-44 px-3 py-2 rounded-xl bg-slate-900/70 border border-slate-800 text-xs"
             />
             <input
