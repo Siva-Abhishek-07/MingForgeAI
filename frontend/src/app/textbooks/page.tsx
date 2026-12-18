@@ -756,17 +756,6 @@ export default function TextbooksKnowledgePage() {
                       </button>
                     </>
                   )}
-                  {readerMeta.sourceUrl && (
-                    <a
-                      href={readerMeta.sourceUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-700 hover:border-emerald-400 text-emerald-300 flex items-center gap-1.5"
-                    >
-                      <Globe className="w-3.5 h-3.5" />
-                      Source Link
-                    </a>
-                  )}
                   <button
                     type="button"
                     onClick={closeTextbookReader}
@@ -779,18 +768,8 @@ export default function TextbooksKnowledgePage() {
               </div>
 
               {pdfError && (
-                <div className="mx-4 mt-3 p-3 rounded-xl bg-amber-500/15 border border-amber-500/40 text-xs text-amber-300 flex flex-wrap items-center justify-between gap-2">
-                  <span>{pdfError}</span>
-                  {readerMeta.sourceUrl && (
-                    <a
-                      href={readerMeta.sourceUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="underline font-bold text-amber-200"
-                    >
-                      Open original PDF URL →
-                    </a>
-                  )}
+                <div className="mx-4 mt-3 p-3 rounded-xl bg-amber-500/15 border border-amber-500/40 text-xs text-amber-300">
+                  {pdfError}
                 </div>
               )}
 
