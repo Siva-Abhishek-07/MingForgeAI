@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
 :root {
+  color-scheme: light;
   --bg-primary: #F8FAFC;
   --bg-secondary: #F1F5F9;
   --bg-card: #FFFFFF;
@@ -14,6 +15,7 @@
 }
 
 html.dark {
+  color-scheme: dark;
   --bg-primary: #0F172A;
   --bg-secondary: #1E293B;
   --bg-card: #1E293B;
@@ -24,6 +26,22 @@ html.dark {
   --border-subtle: #334155;
   --accent-orange: #FB923C;
   --accent-purple: #A855F7;
+}
+
+html.dark select {
+  color-scheme: dark;
+}
+
+html.dark select option,
+html.dark select optgroup {
+  background-color: #1E293B;
+  color: #F8FAFC;
+}
+
+html:not(.dark) select option,
+html:not(.dark) select optgroup {
+  background-color: #FFFFFF;
+  color: #000000;
 }
 
 body {
