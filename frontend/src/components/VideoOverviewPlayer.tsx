@@ -538,12 +538,29 @@ export function VideoOverviewPlayer({
       50
     );
 
+    // Scene transition envelope: crisp fade/slide in over first 0.45s, subtle fade-out in last 0.25s
+    const timeRemaining = Math.max(0, sceneDuration - elapsedInScene);
+    const enterAlpha = Math.min(1, elapsedInScene / 0.35);
+    const exitAlpha = timeRemaining < 0.25 ? Math.max(0.15, timeRemaining / 0.25) : 1;
+    const sceneAlpha = enterAlpha * exitAlpha;
+    const easeOutBack = (t: number) => {
+      const clamped = Math.max(0, Math.min(1, t));
+      const c1 = 1.70158;
+      const c3 = c1 + 1;
+      return 1 + c3 * Math.pow(clamped - 1, 3) + c1 * Math.pow(clamped - 1, 2);
+    };
+    const easeOutCubic = (t: number) => 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3);
+
+    const titleSlide = (1 - easeOutCubic(elapsedInScene / 0.4)) * 14;
+    ctx.save();
+    ctx.globalAlpha = sceneAlpha;
     ctx.fillStyle = theme.text;
     ctx.font = `800 22px ${fontFamily}`;
     ctx.textAlign = 'center';
-    ctx.fillText(currentScene.sceneTitle, boardCenterX, 88, boardW - 32);
+    ctx.fillText(currentScene.sceneTitle, boardCenterX, 88 + titleSlide, boardW - 32);
+    ctx.restore();
 
-    // 4. Concept Nodes on the Board
+    // 4. Concept Nodes on the Board with staggered spring-pop & glowing pulse halo
     const count = Math.min(3, nodes.length);
     const cardW = count <= 2 ? 210 : 180;
     const cardH = 66;
@@ -555,28 +572,69 @@ export function VideoOverviewPlayer({
     for (let i = 0; i < count; i++) {
       const x = startX + i * (cardW + gap);
       const isActive = i === activeNodeIdx;
+      const nodeDelay = i * 0.18;
+      const popRaw = Math.max(0, Math.min(1, (elapsedInScene - nodeDelay) / 0.48));
+      const popScale = elapsedInScene < nodeDelay ? 0.01 : easeOutBack(popRaw);
+      const nodeAlpha = sceneAlpha * Math.min(1, Math.max(0, (elapsedInScene - nodeDelay) / 0.25));
       const bounce = isActive ? Math.sin(elapsedInScene * 4) * 4 : 0;
+      const activeScale = isActive ? 1 + Math.sin(elapsedInScene * 5) * 0.035 : 1;
+      const combinedScale = popScale * activeScale;
       const y = centerY - cardH / 2 + bounce;
 
       if (i < count - 1) {
         const arrowProg = Math.max(0, Math.min(1, progress * count - i));
+        const lineStart = x + cardW + 4;
+        const lineEnd = lineStart + (gap - 8) * easeOutCubic(arrowProg);
+        ctx.save();
+        ctx.globalAlpha = sceneAlpha;
         ctx.strokeStyle = theme.secondary;
         ctx.lineWidth = 2.5;
         if (stylePreset === 'chalkboard') ctx.setLineDash([5, 4]);
         ctx.beginPath();
-        ctx.moveTo(x + cardW + 4, centerY);
-        ctx.lineTo(x + cardW + 4 + (gap - 8) * arrowProg, centerY);
+        ctx.moveTo(lineStart, centerY);
+        ctx.lineTo(lineEnd, centerY);
         ctx.stroke();
         ctx.setLineDash([]);
+        if (arrowProg > 0.25) {
+          ctx.fillStyle = theme.secondary;
+          ctx.beginPath();
+          ctx.moveTo(lineEnd + 2, centerY);
+          ctx.lineTo(lineEnd - 5, centerY - 4);
+          ctx.lineTo(lineEnd - 5, centerY + 4);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
       }
 
       const radius = stylePreset === 'vibrant' ? 28 : stylePreset === 'editorial' ? 6 : 12;
+      const cxNode = x + cardW / 2;
+      const cyNode = y + cardH / 2;
+
+      ctx.save();
+      ctx.globalAlpha = nodeAlpha;
+      ctx.translate(cxNode, cyNode);
+      ctx.scale(combinedScale, combinedScale);
+
+      // Glowing pulse halo around active concept card
+      if (isActive && popRaw > 0.6) {
+        const pulse = (Math.sin(elapsedInScene * 5) + 1) * 0.5;
+        ctx.save();
+        ctx.globalAlpha = nodeAlpha * (0.28 - pulse * 0.14);
+        ctx.strokeStyle = theme.accent;
+        ctx.lineWidth = 4 + pulse * 4;
+        ctx.beginPath();
+        ctx.roundRect(-cardW / 2 - 4, -cardH / 2 - 4, cardW + 8, cardH + 8, radius + 3);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       ctx.fillStyle = isActive ? theme.accent : theme.card;
       ctx.strokeStyle = isActive ? theme.text : theme.secondary;
       ctx.lineWidth = isActive ? 2.5 : 1.5;
       if (stylePreset === 'chalkboard') ctx.setLineDash([7, 4]);
       ctx.beginPath();
-      ctx.roundRect(x, y, cardW, cardH, radius);
+      ctx.roundRect(-cardW / 2, -cardH / 2, cardW, cardH, radius);
       ctx.fill();
       ctx.stroke();
       ctx.setLineDash([]);
@@ -585,22 +643,28 @@ export function VideoOverviewPlayer({
       ctx.font = `${isActive ? '700' : '600'} 13px ${fontFamily}`;
       ctx.textAlign = 'center';
       const label = nodes[i].length > 21 ? `${nodes[i].slice(0, 19)}…` : nodes[i];
-      ctx.fillText(label, x + cardW / 2, y + cardH / 2 + 4, cardW - 14);
+      ctx.fillText(label, 0, 4, cardW - 14);
+      ctx.restore();
     }
 
     if (currentScene.visualData?.definition) {
+      const defProg = easeOutCubic((elapsedInScene - 0.35) / 0.45);
+      const defSlide = (1 - defProg) * 16;
+      ctx.save();
+      ctx.globalAlpha = sceneAlpha * defProg;
       ctx.fillStyle = theme.card;
       ctx.strokeStyle = theme.secondary;
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.roundRect(boardCenterX - 240, 260, 480, 42, 10);
+      ctx.roundRect(boardCenterX - 240, 260 + defSlide, 480, 42, 10);
       ctx.fill();
       ctx.stroke();
 
       ctx.fillStyle = theme.text;
       ctx.font = `500 12.5px ${fontFamily}`;
       ctx.textAlign = 'center';
-      ctx.fillText(currentScene.visualData.definition.slice(0, 74), boardCenterX, 286, 455);
+      ctx.fillText(currentScene.visualData.definition.slice(0, 74), boardCenterX, 286 + defSlide, 455);
+      ctx.restore();
     }
   }, [currentScene, elapsedInScene, isSpeakingNow, playing, sceneDuration, sceneIdx, scenes.length, stylePreset, theme, video.topic]);
 
