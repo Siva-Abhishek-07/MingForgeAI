@@ -37,6 +37,7 @@ export default function QuizPage() {
   const [assessmentResults, setAssessmentResults] = useState<any[] | null>(null);
   const [confidenceAnalytics, setConfidenceAnalytics] = useState<any[]>([]);
   const [learningInsights, setLearningInsights] = useState<any[]>([]);
+  const [showFinishConfirm, setShowFinishConfirm] = useState(false);
 
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState('');
@@ -203,14 +204,7 @@ export default function QuizPage() {
   }
 
   async function handleSubmitAssessment() {
-    const answeredCount = Object.keys(assessmentAnswers).length;
-    const unanswered = questions.length - answeredCount;
-    const msg =
-      unanswered > 0
-        ? `You have ${unanswered} unanswered question(s). Submit assessment now?`
-        : 'Submit your assessment for grading?';
-    if (!window.confirm(msg)) return;
-
+    setShowFinishConfirm(false);
     try {
       setError('');
       setSubmitting(true);
@@ -610,7 +604,15 @@ export default function QuizPage() {
                     <button
                       key={opt.key}
                       disabled={Boolean(feedback)}
-                      onClick={() => setSelectedOption(opt.key)}
+                      onClick={() => {
+                        setSelectedOption(opt.key);
+                        if (quiz.quizType === 'assessment') {
+                          setAssessmentAnswers((prev) => ({
+                            ...prev,
+                            [currentQuestion._id]: { selectedAnswer: opt.key, confidenceLevel: confidence },
+                          }));
+                        }
+                      }}
                       className={`text-left p-4 rounded-xl border transition flex items-start gap-3 ${
                         showOutcome && isRight
                           ? 'bg-emerald-500/15 border-emerald-500 text-emerald-200'
@@ -649,7 +651,15 @@ export default function QuizPage() {
                       <button
                         key={c.val}
                         type="button"
-                        onClick={() => setConfidence(c.val)}
+                        onClick={() => {
+                          setConfidence(c.val);
+                          if (quiz.quizType === 'assessment' && selectedOption) {
+                            setAssessmentAnswers((prev) => ({
+                              ...prev,
+                              [currentQuestion._id]: { selectedAnswer: selectedOption, confidenceLevel: c.val },
+                            }));
+                          }
+                        }}
                         className={`py-2 px-1 rounded-lg border text-[11px] font-medium transition ${
                           confidence === c.val
                             ? 'bg-purple-500/25 border-purple-500 text-purple-200'
@@ -714,7 +724,7 @@ export default function QuizPage() {
                       </div>
                       <button
                         type="button"
-                        onClick={handleSubmitAssessment}
+                        onClick={() => setShowFinishConfirm(true)}
                         disabled={submitting}
                         className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold cursor-pointer"
                       >
@@ -724,6 +734,33 @@ export default function QuizPage() {
                           ? `Finish Assessment (${Object.keys(assessmentAnswers).length}/${questions.length})`
                           : `Submit Assessment (${Object.keys(assessmentAnswers).length}/${questions.length})`}
                       </button>
+                    </div>
+                  )}
+
+                  {quiz.quizType === 'assessment' && showFinishConfirm && (
+                    <div className="p-4 rounded-xl bg-purple-500/10 border border-purple-500/30 space-y-3">
+                      <p className="text-xs text-slate-200 font-medium">
+                        {questions.length - Object.keys(assessmentAnswers).length > 0
+                          ? `You have ${questions.length - Object.keys(assessmentAnswers).length} unanswered question(s). Submit assessment now?`
+                          : 'All questions answered. Submit your assessment for final grading?'}
+                      </p>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handleSubmitAssessment}
+                          disabled={submitting}
+                          className="btn-primary px-4 py-1.5 rounded-lg text-xs"
+                        >
+                          Confirm &amp; Submit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShowFinishConfirm(false)}
+                          className="px-3 py-1.5 rounded-lg bg-slate-800 text-xs text-slate-300 cursor-pointer"
+                        >
+                          Return to Questions
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>
