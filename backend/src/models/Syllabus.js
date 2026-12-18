@@ -1,0 +1,93 @@
+const mongoose = require('mongoose');
+
+const textbookSchema = new mongoose.Schema(
+  {
+    title: { type: String, required: true, trim: true },
+    author: { type: String, default: '', trim: true },
+    publisher: { type: String, default: '', trim: true },
+    edition: { type: String, default: '', trim: true },
+    category: { type: String, enum: ['textbook', 'reference'], default: 'textbook' },
+    isRecommended: { type: Boolean, default: false },
+    recommendationReason: { type: String, default: '' },
+  },
+  { _id: false }
+);
+
+const syllabusTopicSchema = new mongoose.Schema(
+  {
+    id: { type: String, required: true },
+    unitLabel: { type: String, default: '' },
+    title: { type: String, required: true, trim: true },
+    order: { type: Number, default: 0 },
+    source: { type: String, enum: ['pdf'], default: 'pdf' },
+  },
+  { _id: false }
+);
+
+const inferredSubtopicItemSchema = new mongoose.Schema(
+  {
+    id: { type: String, required: true },
+    title: { type: String, required: true, trim: true },
+    order: { type: Number, default: 0 },
+    source: { type: String, enum: ['inferred'], default: 'inferred' },
+  },
+  { _id: false }
+);
+
+const inferredSubtopicsCacheSchema = new mongoose.Schema(
+  {
+    cacheKey: { type: String, required: true },
+    topicId: { type: String, required: true },
+    textbookTitle: { type: String, required: true },
+    subtopics: [inferredSubtopicItemSchema],
+    source: { type: String, enum: ['gemini', 'fallback'], default: 'gemini' },
+    createdAt: { type: Date, default: Date.now },
+  },
+  { _id: false }
+);
+
+const explanationCacheSchema = new mongoose.Schema(
+  {
+    cacheKey: { type: String, required: true },
+    topicId: { type: String, required: true },
+    subtopicTitle: { type: String, required: true },
+    textbookTitle: { type: String, required: true },
+    language: { type: String, enum: ['English', 'Telugu', 'Hindi'], default: 'English' },
+    headline: { type: String, required: true },
+    intuition: { type: String, required: true },
+    coreExplanation: { type: String, required: true },
+    keyPoints: [{ type: String }],
+    formulaOrExample: { type: String, default: '' },
+    commonMistake: { type: String, default: '' },
+    examTip: { type: String, default: '' },
+    quickCheckQuestion: {
+      question: { type: String, default: '' },
+      answer: { type: String, default: '' },
+      reason: { type: String, default: '' },
+    },
+    source: { type: String, enum: ['gemini', 'fallback'], default: 'gemini' },
+    hitCount: { type: Number, default: 1 },
+    createdAt: { type: Date, default: Date.now },
+  },
+  { _id: false }
+);
+
+const syllabusSchema = new mongoose.Schema(
+  {
+    userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    subjectId: { type: mongoose.Schema.Types.ObjectId, ref: 'Subject', index: true },
+    subjectName: { type: String, required: true, trim: true },
+    title: { type: String, required: true, trim: true },
+    rawFileName: { type: String, required: true },
+    fileSize: { type: Number, default: 0 },
+    extractedText: { type: String, default: '' },
+    textbooks: [textbookSchema],
+    topics: [syllabusTopicSchema],
+    inferredSubtopicsCache: [inferredSubtopicsCacheSchema],
+    explanationCache: [explanationCacheSchema],
+    aiExtractionSource: { type: String, enum: ['gemini', 'heuristic-fallback'], default: 'gemini' },
+  },
+  { timestamps: true }
+);
+
+module.exports = mongoose.model('Syllabus', syllabusSchema);

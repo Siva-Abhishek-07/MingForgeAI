@@ -658,6 +658,7 @@ Return ONLY valid JSON:
 }
 
 module.exports = {
+  safeParseJson,
   extractTopicsFromMaterial,
   generateQuizQuestions,
   generatePersonalizedExplanation,

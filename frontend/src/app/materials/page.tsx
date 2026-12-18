@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { FileUp, FileText, Trash2, Sparkles, Tag, AlertCircle } from 'lucide-react';
+import Link from 'next/link';
+import { FileUp, FileText, Trash2, Sparkles, Tag, AlertCircle, BookOpen } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { LoadingCard, ErrorBanner, EmptyState } from '@/components/StatusStates';
 import { useAuth } from '@/context/AuthContext';
@@ -20,6 +21,7 @@ export default function MaterialsPage() {
   const [subjectName, setSubjectName] = useState('Data Structures & Algorithms');
   const [materialType, setMaterialType] = useState<'syllabus' | 'notes' | 'previous_paper'>('notes');
   const [file, setFile] = useState<File | null>(null);
+  const [dragActive, setDragActive] = useState(false);
 
   async function loadMaterials() {
     try {
@@ -61,7 +63,16 @@ export default function MaterialsPage() {
         body: formData,
       });
 
-      setUploadMsg('PDF uploaded, text extracted, and topics indexed successfully!');
+      if (materialType === 'syllabus') {
+        const syllabusForm = new FormData();
+        syllabusForm.append('file', file);
+        if (subjectName.trim()) syllabusForm.append('subjectName', subjectName.trim());
+        if (title.trim()) syllabusForm.append('title', title.trim());
+        await apiFetch('/syllabus/upload', { method: 'POST', body: syllabusForm }).catch(() => null);
+        setUploadMsg('Syllabus PDF uploaded and indexed! Open Syllabus Explorer to browse textbooks & sub-topics.');
+      } else {
+        setUploadMsg('PDF uploaded, text extracted, and topics indexed successfully!');
+      }
       setTitle('');
       setFile(null);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -95,8 +106,12 @@ export default function MaterialsPage() {
 
         {error && <ErrorBanner message={error} />}
         {uploadMsg && (
-          <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-medium">
-            {uploadMsg}
+          <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-medium flex flex-wrap items-center justify-between gap-2">
+            <span>{uploadMsg}</span>
+            <Link href="/syllabus" className="inline-flex items-center gap-1 underline font-semibold text-orange-300">
+              <BookOpen className="w-3.5 h-3.5" />
+              Open Syllabus Explorer
+            </Link>
           </div>
         )}
 
@@ -142,7 +157,27 @@ export default function MaterialsPage() {
             </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragActive(true);
+            }}
+            onDragLeave={() => setDragActive(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragActive(false);
+              const dropped = e.dataTransfer.files?.[0];
+              if (dropped && (dropped.type === 'application/pdf' || dropped.name.toLowerCase().endsWith('.pdf'))) {
+                setFile(dropped);
+                setError('');
+              } else if (dropped) {
+                setError('Only PDF files (.pdf) are allowed.');
+              }
+            }}
+            className={`flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-3 rounded-xl border border-dashed transition ${
+              dragActive ? 'border-orange-400 bg-orange-500/10' : 'border-slate-700/80'
+            }`}
+          >
             <input
               ref={fileInputRef}
               type="file"

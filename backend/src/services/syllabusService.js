@@ -1,0 +1,414 @@
+const crypto = require('crypto');
+const { getGeminiClient, generateWithTimeout } = require('../config/gemini');
+const { safeParseJson } = require('./aiService');
+
+function makeCacheKey(...parts) {
+  return crypto
+    .createHash('sha256')
+    .update(parts.map((p) => String(p || '').trim().toLowerCase()).join('|'))
+    .digest('hex')
+    .slice(0, 24);
+}
+
+function slugId(text, index) {
+  const base = String(text || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 40);
+  return base ? `${base}-${index + 1}` : `item-${index + 1}`;
+}
+
+function heuristicExtractSyllabus(text, fallbackSubjectName) {
+  const lines = String(text || '')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const topics = [];
+  const textbooks = [];
+  let inBooksSection = false;
+
+  for (const line of lines) {
+    if (/^(text\s*books?|reference\s*books?|references|suggested\s*readings?)\b/i.test(line)) {
+      inBooksSection = true;
+      continue;
+    }
+
+    if (inBooksSection) {
+      if (line.length >= 8 && line.length <= 180 && textbooks.length < 10) {
+        const cleaned = line.replace(/^[\d.\-\•●▪\)\s]+/, '').trim();
+        if (cleaned.length >= 6) {
+          textbooks.push({
+            title: cleaned,
+            author: '',
+            publisher: '',
+            edition: '',
+            category: /reference/i.test(line) ? 'reference' : 'textbook',
+            isRecommended: textbooks.length === 0,
+            recommendationReason:
+              textbooks.length === 0
+                ? 'Listed first as a primary syllabus textbook (fallback extraction).'
+                : '',
+          });
+        }
+      }
+      continue;
+    }
+
+    const unitMatch = line.match(/^(Unit\s*[-\dIVX]+|Module\s*[-\dIVX]+|Chapter\s*[-\dIVX]+)\s*[:\-–.]?\s*(.+)$/i);
+    if (unitMatch && topics.length < 20) {
+      const title = unitMatch[2].trim();
+      if (title.length >= 3) {
+        topics.push({
+          id: slugId(title, topics.length),
+          unitLabel: unitMatch[1].trim(),
+          title: title.slice(0, 120),
+          order: topics.length + 1,
+          source: 'pdf',
+        });
+      }
+    }
+  }
+
+  if (topics.length === 0) {
+    const candidateLines = lines
+      .map((l) => l.replace(/^[\d.\-\•●▪\)\s]+/, '').trim())
+      .filter((l) => l.length >= 5 && l.length <= 90 && !/^(syllabus|course|credits|objectives|outcomes)$/i.test(l))
+      .slice(0, 8);
+    candidateLines.forEach((title, idx) => {
+      topics.push({
+        id: slugId(title, idx),
+        unitLabel: `Topic ${idx + 1}`,
+        title,
+        order: idx + 1,
+        source: 'pdf',
+      });
+    });
+  }
+
+  if (topics.length === 0) {
+    topics.push({
+      id: 'core-syllabus-1',
+      unitLabel: 'Unit 1',
+      title: `${fallbackSubjectName || 'Course'} Fundamentals`,
+      order: 1,
+      source: 'pdf',
+    });
+  }
+
+  return {
+    subjectName: fallbackSubjectName || 'General Course',
+    topics,
+    textbooks,
+    source: 'heuristic-fallback',
+  };
+}
+
+async function parseSyllabusWithAI(text, fallbackSubjectName = '') {
+  const client = getGeminiClient();
+  const snippet = String(text || '').slice(0, 16000);
+
+  if (client && snippet.length >= 20) {
+    try {
+      const prompt = `You are an academic syllabus parser for MindForge AI.
+Analyze the following university/course Syllabus PDF text (which may have multi-column or noisy formatting).
+Extract:
+1. "subjectName": The course/subject name (fallback to "${fallbackSubjectName || 'Course'}" if unclear).
+2. "topics": Array of units/chapters/topics ACTUALLY present in the syllabus (4-20 items), each with:
+   { "unitLabel": string (e.g. "Unit 1" or "Module 2"), "title": string (concise topic title) }
+3. "textbooks": Array of ALL textbooks AND reference books listed in the syllabus (empty array [] if none are listed), each with:
+   { "title": string, "author": string, "publisher": string, "edition": string, "category": "textbook" | "reference", "isRecommended": boolean, "recommendationReason": string }
+   Rules for textbooks:
+   - Pick EXACTLY ONE single BEST textbook as "isRecommended": true (preferring student-friendliness, standard curriculum alignment, and clarity) and give a concise 1-2 sentence "recommendationReason".
+   - All other books must have "isRecommended": false and "recommendationReason": "".
+   - Do NOT invent books that are not in the PDF.
+
+SYLLABUS TEXT:
+${snippet}
+
+Return ONLY valid JSON:
+{
+  "subjectName": "...",
+  "topics": [{ "unitLabel": "...", "title": "..." }],
+  "textbooks": [{ "title": "...", "author": "...", "publisher": "...", "edition": "...", "category": "textbook", "isRecommended": false, "recommendationReason": "" }]
+}`;
+
+      const response = await generateWithTimeout({
+        contents: prompt,
+        config: { responseMimeType: 'application/json' },
+        timeoutMs: 18000,
+      });
+
+      const parsed = safeParseJson(response.text);
+      if (parsed && Array.isArray(parsed.topics) && parsed.topics.length > 0) {
+        const topics = parsed.topics
+          .filter((t) => t && t.title && String(t.title).trim().length > 1)
+          .slice(0, 24)
+          .map((t, idx) => ({
+            id: slugId(t.title, idx),
+            unitLabel: String(t.unitLabel || `Unit ${idx + 1}`).trim().slice(0, 40),
+            title: String(t.title).trim().slice(0, 140),
+            order: idx + 1,
+            source: 'pdf',
+          }));
+
+        let textbooks = Array.isArray(parsed.textbooks)
+          ? parsed.textbooks
+              .filter((b) => b && b.title && String(b.title).trim().length > 1)
+              .slice(0, 15)
+              .map((b) => ({
+                title: String(b.title).trim(),
+                author: String(b.author || '').trim(),
+                publisher: String(b.publisher || '').trim(),
+                edition: String(b.edition || '').trim(),
+                category: b.category === 'reference' ? 'reference' : 'textbook',
+                isRecommended: Boolean(b.isRecommended),
+                recommendationReason: String(b.recommendationReason || '').trim(),
+              }))
+          : [];
+
+        // Guarantee at most one recommended textbook, and at least one if textbooks exist
+        if (textbooks.length > 0) {
+          let foundRec = false;
+          textbooks = textbooks.map((b) => {
+            if (b.isRecommended && !foundRec) {
+              foundRec = true;
+              return {
+                ...b,
+                recommendationReason:
+                  b.recommendationReason ||
+                  'Best overall balance of clear student-friendly explanations and syllabus coverage.',
+              };
+            }
+            return { ...b, isRecommended: false, recommendationReason: '' };
+          });
+          if (!foundRec) {
+            textbooks[0].isRecommended = true;
+            textbooks[0].recommendationReason =
+              'Primary recommended textbook for clear concepts and exam-aligned examples.';
+          }
+        }
+
+        return {
+          subjectName: String(parsed.subjectName || fallbackSubjectName || 'General Course').trim(),
+          topics,
+          textbooks,
+          source: 'gemini',
+        };
+      }
+    } catch (err) {
+      console.warn('Gemini syllabus parsing failed, using heuristic fallback:', err.message);
+    }
+  }
+
+  return heuristicExtractSyllabus(text, fallbackSubjectName);
+}
+
+async function inferSubtopicsForTopic({ syllabus, topic, textbookTitle }) {
+  const effectiveBook = String(textbookTitle || 'Standard Curriculum / General Syllabus Mode').trim();
+  const cacheKey = makeCacheKey(syllabus._id, topic.id, effectiveBook);
+
+  const cached = (syllabus.inferredSubtopicsCache || []).find((c) => c.cacheKey === cacheKey);
+  if (cached && Array.isArray(cached.subtopics) && cached.subtopics.length > 0) {
+    return {
+      subtopics: cached.subtopics,
+      cached: true,
+      source: cached.source,
+      textbookTitle: effectiveBook,
+    };
+  }
+
+  const client = getGeminiClient();
+  let subtopics = null;
+  let source = 'fallback';
+
+  if (client) {
+    try {
+      const prompt = `You are a curriculum designer helping a student study "${syllabus.subjectName}".
+Selected Syllabus Topic: "${topic.unitLabel ? `${topic.unitLabel}: ` : ''}${topic.title}"
+Reference Textbook Style: "${effectiveBook}"
+
+Even though the short syllabus PDF may not list granular sub-topics, infer 5 to 8 logical, exam-oriented sub-topics that belong under this topic according to standard curriculum coverage and "${effectiveBook}".
+
+Return ONLY valid JSON:
+{
+  "subtopics": [
+    { "title": "Concise sub-topic name" }
+  ]
+}`;
+
+      const response = await generateWithTimeout({
+        contents: prompt,
+        config: { responseMimeType: 'application/json' },
+        timeoutMs: 14000,
+      });
+
+      const parsed = safeParseJson(response.text);
+      if (parsed && Array.isArray(parsed.subtopics) && parsed.subtopics.length > 0) {
+        subtopics = parsed.subtopics
+          .filter((s) => s && s.title && String(s.title).trim().length > 1)
+          .slice(0, 8)
+          .map((s, idx) => ({
+            id: slugId(s.title, idx),
+            title: String(s.title).trim().slice(0, 120),
+            order: idx + 1,
+            source: 'inferred',
+          }));
+        source = 'gemini';
+      }
+    } catch (err) {
+      console.warn('Gemini sub-topic inference failed, using fallback:', err.message);
+    }
+  }
+
+  if (!subtopics || subtopics.length === 0) {
+    const base = topic.title;
+    subtopics = [
+      `Introduction & Core Definition of ${base}`,
+      `Key Principles & Architecture of ${base}`,
+      `Working Mechanism & Step-by-Step Flow`,
+      `Worked Examples & Problem Solving in ${base}`,
+      `Advantages, Limitations & Exam Applications`,
+    ].map((title, idx) => ({
+      id: slugId(title, idx),
+      title,
+      order: idx + 1,
+      source: 'inferred',
+    }));
+  }
+
+  syllabus.inferredSubtopicsCache.push({
+    cacheKey,
+    topicId: topic.id,
+    textbookTitle: effectiveBook,
+    subtopics,
+    source,
+  });
+  await syllabus.save();
+
+  return {
+    subtopics,
+    cached: false,
+    source,
+    textbookTitle: effectiveBook,
+  };
+}
+
+async function generateStudentFriendlyExplanation({
+  syllabus,
+  topic,
+  subtopicTitle,
+  textbookTitle,
+  language = 'English',
+}) {
+  const validLang = ['English', 'Telugu', 'Hindi'].includes(language) ? language : 'English';
+  const effectiveBook = String(textbookTitle || 'Standard Curriculum / General Syllabus Mode').trim();
+  const cacheKey = makeCacheKey(syllabus._id, topic.id, subtopicTitle, effectiveBook, validLang);
+
+  const cached = (syllabus.explanationCache || []).find((c) => c.cacheKey === cacheKey);
+  if (cached) {
+    cached.hitCount = (cached.hitCount || 1) + 1;
+    await syllabus.save();
+    return { explanation: cached, cached: true };
+  }
+
+  const client = getGeminiClient();
+  let payload = null;
+  let source = 'fallback';
+
+  if (client) {
+    try {
+      const prompt = `You are MindForge AI's warm, crystal-clear Concept Tutor.
+Explain the sub-topic "${subtopicTitle}" (under "${topic.title}" in "${syllabus.subjectName}") aligned with the style of "${effectiveBook}".
+Respond ENTIRELY in ${validLang} (keep standard technical terms in English brackets if helpful in Telugu/Hindi).
+
+Return ONLY valid JSON with these exact fields:
+{
+  "headline": "One simple, memorable sentence summarizing the sub-topic",
+  "intuition": "A relatable real-world analogy or everyday picture a student immediately understands",
+  "coreExplanation": "Clear, structured explanation in simple student-friendly language (2-3 short paragraphs)",
+  "keyPoints": ["3 to 5 concise bullet takeaways"],
+  "formulaOrExample": "A concrete worked example, formula breakdown, or quick walkthrough",
+  "commonMistake": "One typical exam/concept trap students fall into and how to avoid it",
+  "examTip": "How this sub-topic usually appears in university/competitive exams",
+  "quickCheckQuestion": {
+    "question": "1 short self-check question",
+    "answer": "Correct answer",
+    "reason": "1-2 sentence explanation"
+  }
+}`;
+
+      const response = await generateWithTimeout({
+        contents: prompt,
+        config: { responseMimeType: 'application/json' },
+        timeoutMs: 18000,
+      });
+
+      const parsed = safeParseJson(response.text);
+      if (parsed && parsed.headline && parsed.coreExplanation) {
+        payload = {
+          headline: String(parsed.headline),
+          intuition: String(parsed.intuition || ''),
+          coreExplanation: String(parsed.coreExplanation),
+          keyPoints: Array.isArray(parsed.keyPoints) ? parsed.keyPoints.slice(0, 6).map(String) : [],
+          formulaOrExample: String(parsed.formulaOrExample || ''),
+          commonMistake: String(parsed.commonMistake || ''),
+          examTip: String(parsed.examTip || ''),
+          quickCheckQuestion: {
+            question: String(parsed.quickCheckQuestion?.question || ''),
+            answer: String(parsed.quickCheckQuestion?.answer || ''),
+            reason: String(parsed.quickCheckQuestion?.reason || ''),
+          },
+        };
+        source = 'gemini';
+      }
+    } catch (err) {
+      console.warn('Gemini syllabus explanation failed, using fallback:', err.message);
+    }
+  }
+
+  if (!payload) {
+    payload = {
+      headline: `${subtopicTitle} is a foundational concept within ${topic.title}.`,
+      intuition: `Think of ${subtopicTitle} like organizing steps in a clear recipe so each part works reliably under ${syllabus.subjectName}.`,
+      coreExplanation: `AI live explanation is temporarily unavailable (rate limit or offline mode). Review "${subtopicTitle}" in ${effectiveBook} focusing on definitions, core workflow, and boundary conditions.`,
+      keyPoints: [
+        `Core definition and purpose of ${subtopicTitle}`,
+        `How ${subtopicTitle} connects to ${topic.title}`,
+        `Standard problem-solving pattern in ${effectiveBook}`,
+      ],
+      formulaOrExample: `Walk through one standard textbook example from ${effectiveBook} step by step.`,
+      commonMistake: `Skipping prerequisites or confusing ${subtopicTitle} with neighboring topics in ${topic.title}.`,
+      examTip: `Expect a short definition, diagram/trace, or direct application question from ${subtopicTitle}.`,
+      quickCheckQuestion: {
+        question: `What is the main role of ${subtopicTitle} inside ${topic.title}?`,
+        answer: `It provides a structured rule/mechanism for solving ${topic.title} problems accurately.`,
+        reason: `Connecting the definition to its role helps prevent rote memorization mistakes.`,
+      },
+    };
+  }
+
+  const entry = {
+    cacheKey,
+    topicId: topic.id,
+    subtopicTitle,
+    textbookTitle: effectiveBook,
+    language: validLang,
+    ...payload,
+    source,
+    hitCount: 1,
+  };
+
+  syllabus.explanationCache.push(entry);
+  await syllabus.save();
+
+  return { explanation: entry, cached: false };
+}
+
+module.exports = {
+  makeCacheKey,
+  parseSyllabusWithAI,
+  inferSubtopicsForTopic,
+  generateStudentFriendlyExplanation,
+};

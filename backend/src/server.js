@@ -18,6 +18,7 @@ const teacherRoutes = require('./routes/teacherRoutes');
 const demoRoutes = require('./routes/demoRoutes');
 const mindMapRoutes = require('./routes/mindMapRoutes');
 const videoRoutes = require('./routes/videoRoutes');
+const syllabusRoutes = require('./routes/syllabusRoutes');
 
 const app = express();
 app.disable('x-powered-by');
@@ -85,6 +86,7 @@ app.use('/api/teacher', teacherRoutes);
 app.use('/api/demo', authLimiter, demoRoutes);
 app.use('/api/mindmaps', aiLimiter, mindMapRoutes);
 app.use('/api/videos', aiLimiter, videoRoutes);
+app.use('/api/syllabus', aiLimiter, syllabusRoutes);
 
 app.use(errorHandler);
 

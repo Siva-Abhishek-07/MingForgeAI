@@ -50,11 +50,28 @@ export default function VideoOverviewsPage() {
           const cons = res.concepts || [];
           setSubjectsList(subs);
           setConceptsList(cons);
-          if (subs.length > 0) {
+
+          const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+          const qSubject = params?.get('subject')?.trim() || '';
+          const qTopic = params?.get('topic')?.trim() || '';
+
+          if (qSubject) {
+            const matchedSub = subs.find((s) => s.name.toLowerCase() === qSubject.toLowerCase());
+            if (matchedSub) {
+              setSelectedSubjectId(matchedSub._id);
+              setSubject(matchedSub.name);
+            } else {
+              setSelectedSubjectId('__custom__');
+              setSubject(qSubject);
+            }
+          } else if (subs.length > 0) {
             setSelectedSubjectId(subs[0]._id);
             setSubject(subs[0].name);
             const firstTopic = cons.find((c) => c.subjectId === subs[0]._id);
             if (firstTopic) setTopic(firstTopic.name);
+          }
+          if (qTopic) {
+            setTopic(qTopic);
           }
         })
         .catch(() => {});
