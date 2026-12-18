@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { Clapperboard, Sparkles, Save, Trash2, RefreshCw } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { LoadingCard, ErrorBanner, EmptyState } from '@/components/StatusStates';
-import { VideoOverviewPlayer, VideoOverviewData } from '@/components/VideoOverviewPlayer';
+import { VideoOverviewPlayer, VideoOverviewData, VideoStylePreset } from '@/components/VideoOverviewPlayer';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/lib/api';
 
@@ -15,6 +15,7 @@ export default function VideoOverviewsPage() {
   const [level, setLevel] = useState<'Beginner' | 'Intermediate' | 'Advanced'>('Intermediate');
   const [durationMinutes, setDurationMinutes] = useState<number>(2);
   const [language, setLanguage] = useState<'English' | 'Telugu' | 'Hindi'>('English');
+  const [stylePreset, setStylePreset] = useState<VideoStylePreset>('tech-grid');
 
   const [generating, setGenerating] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -117,7 +118,7 @@ export default function VideoOverviewsPage() {
         )}
 
         <form onSubmit={handleGenerate} className="glass-card p-5 space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3.5">
             <div>
               <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">Subject</label>
               <input
@@ -175,6 +176,19 @@ export default function VideoOverviewsPage() {
                 <option value="Hindi">Hindi</option>
               </select>
             </div>
+            <div>
+              <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">Visual Style</label>
+              <select
+                value={stylePreset}
+                onChange={(e) => setStylePreset(e.target.value as VideoStylePreset)}
+                className="w-full px-3 py-2 rounded-xl border text-sm"
+              >
+                <option value="tech-grid">Tech Grid</option>
+                <option value="chalkboard">Chalkboard Lesson</option>
+                <option value="editorial">Clean Editorial</option>
+                <option value="vibrant">Vibrant Motion</option>
+              </select>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
@@ -209,7 +223,7 @@ export default function VideoOverviewsPage() {
 
         {!generating && currentVideo && (
           <div className="space-y-4">
-            <VideoOverviewPlayer video={currentVideo} />
+            <VideoOverviewPlayer video={currentVideo} stylePreset={stylePreset} />
 
             {currentVideo.keyTakeaways && currentVideo.keyTakeaways.length > 0 && (
               <div className="glass-card p-5 space-y-2">
