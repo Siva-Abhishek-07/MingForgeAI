@@ -24,6 +24,7 @@ import {
   Sun,
   Moon,
   BookOpen,
+  FileText,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 
@@ -31,6 +32,7 @@ const studentNav = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/materials', label: 'Study Materials', icon: FileUp },
   { href: '/syllabus', label: 'Syllabus Explorer', icon: BookOpen },
+  { href: '/previous-papers', label: 'Previous Papers', icon: FileText },
   { href: '/quiz', label: 'AI Quiz & Diagnosis', icon: Sparkles },
   { href: '/mind-maps', label: 'AI Mind Maps', icon: Network },
   { href: '/video-overviews', label: 'AI Video Overviews', icon: Clapperboard },
@@ -122,9 +124,8 @@ export function AppShell({
 
       {/* Sidebar */}
       <aside
-        className={`${
-          mobileOpen ? 'fixed inset-y-0 left-0 z-50 block' : 'hidden'
-        } lg:block w-68 shrink-0 border-r border-slate-800/80 bg-[#070a15]/95 backdrop-blur-xl p-5 flex flex-col justify-between`}
+        className={`${mobileOpen ? 'fixed inset-y-0 left-0 z-50 block' : 'hidden'
+          } lg:block w-68 shrink-0 border-r border-slate-800/80 bg-[#070a15]/95 backdrop-blur-xl p-5 flex flex-col justify-between`}
       >
         <div>
           <Link
@@ -156,11 +157,10 @@ export function AppShell({
                   key={item.href}
                   href={item.href}
                   onClick={() => setMobileOpen(false)}
-                  className={`flex items-center gap-3 px-3.5 py-2.5 min-h-[44px] rounded-xl text-sm font-medium transition-all ${
-                    active
-                      ? 'bg-gradient-to-r from-orange-500/20 to-purple-500/15 text-orange-300 border border-orange-500/30 shadow-sm'
-                      : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/50'
-                  }`}
+                  className={`flex items-center gap-3 px-3.5 py-2.5 min-h-[44px] rounded-xl text-sm font-medium transition-all ${active
+                    ? 'bg-gradient-to-r from-orange-500/20 to-purple-500/15 text-orange-300 border border-orange-500/30 shadow-sm'
+                    : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/50'
+                    }`}
                 >
                   <Icon className={`w-4 h-4 ${active ? 'text-orange-400' : 'text-slate-400'}`} />
                   {item.label}

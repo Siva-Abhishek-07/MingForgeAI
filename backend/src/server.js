@@ -19,6 +19,7 @@ const demoRoutes = require('./routes/demoRoutes');
 const mindMapRoutes = require('./routes/mindMapRoutes');
 const videoRoutes = require('./routes/videoRoutes');
 const syllabusRoutes = require('./routes/syllabusRoutes');
+const previousPaperRoutes = require('./routes/previousPaperRoutes');
 
 const app = express();
 app.disable('x-powered-by');
@@ -87,6 +88,7 @@ app.use('/api/demo', authLimiter, demoRoutes);
 app.use('/api/mindmaps', aiLimiter, mindMapRoutes);
 app.use('/api/videos', aiLimiter, videoRoutes);
 app.use('/api/syllabus', aiLimiter, syllabusRoutes);
+app.use('/api/previous-papers', aiLimiter, previousPaperRoutes);
 
 app.use(errorHandler);
 
