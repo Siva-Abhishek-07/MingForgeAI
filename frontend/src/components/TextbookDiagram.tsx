@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
+import gsap from 'gsap';
 import { Download } from 'lucide-react';
 
 export interface DiagramNode {
@@ -36,6 +37,24 @@ export function TextbookDiagram({
   const hasSvg = Boolean(diagram?.svgMarkup && diagram.svgMarkup.includes('<svg'));
   const nodes = (diagram?.nodes || []).slice(0, 6);
   const edges = diagram?.edges || [];
+
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const reduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) return;
+
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        svg.querySelectorAll('rect, path, text'),
+        { opacity: 0, y: 6 },
+        { opacity: 1, y: 0, duration: 0.4, stagger: 0.025, ease: 'power2.out' }
+      );
+    }, svgRef);
+    return () => ctx.revert();
+  }, [diagram?.title, nodes.length]);
 
   if (diagram?.hasDiagram === false || (!hasSvg && nodes.length === 0)) {
     return null;

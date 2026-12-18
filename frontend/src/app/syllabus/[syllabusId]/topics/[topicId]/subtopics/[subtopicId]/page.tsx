@@ -28,6 +28,7 @@ import { LoadingCard, ErrorBanner } from '@/components/StatusStates';
 import { MindMapCanvas } from '@/components/MindMapCanvas';
 import { VideoOverviewPlayer } from '@/components/VideoOverviewPlayer';
 import { TextbookDiagram } from '@/components/TextbookDiagram';
+import { FlipFlashcard } from '@/components/FlipFlashcard';
 import { apiFetch } from '@/lib/api';
 
 type HubTab = 'explanation' | 'quiz' | 'flashcards' | 'mindmap' | 'animation' | 'planner';
@@ -663,19 +664,15 @@ export default function SubtopicActionHubPage() {
                   <span className="text-purple-300">Click card to flip</span>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setFlipped((f) => !f)}
-                  className="w-full min-h-[180px] p-6 rounded-2xl border border-slate-700/80 bg-slate-900/70 flex flex-col items-center justify-center text-center gap-3 hover:border-orange-500/50 transition"
-                >
-                  <span className="text-[10px] uppercase tracking-wider font-bold text-orange-400">
-                    {flipped ? 'Answer' : 'Prompt'}
-                  </span>
-                  <p className="text-base font-bold text-slate-100">
-                    {flipped ? currentCard.back : currentCard.front}
-                  </p>
-                  <RotateCw className="w-4 h-4 text-slate-500 mt-2" />
-                </button>
+                <FlipFlashcard
+                  cardKey={`${subtopicId}-${cardIdx}`}
+                  topicLabel={subtopicTitle || 'Sub-Topic'}
+                  front={currentCard.front}
+                  back={currentCard.back}
+                  flipped={flipped}
+                  onToggle={() => setFlipped((f) => !f)}
+                  minHeightClass="min-h-[200px]"
+                />
 
                 <div className="flex items-center justify-between">
                   <button

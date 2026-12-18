@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { Layers, RotateCw, CheckCircle2, AlertCircle, ChevronRight, ChevronLeft, Sparkles } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { LoadingCard, EmptyState, ErrorBanner } from '@/components/StatusStates';
+import { FlipFlashcard } from '@/components/FlipFlashcard';
 import { apiFetch } from '@/lib/api';
 
 export default function FlashcardsPage() {
@@ -255,21 +256,14 @@ export default function FlashcardsPage() {
               )}
             </div>
 
-            <div
-              onClick={() => setFlipped(!flipped)}
-              className="glass-card p-8 min-h-[240px] flex flex-col items-center justify-center text-center cursor-pointer space-y-4 transition hover:border-orange-500/40"
-            >
-              <div className="flex items-center gap-1.5 text-xs text-orange-400 font-semibold">
-                <Layers className="w-4 h-4" />
-                {flipped ? 'Answer / Key Takeaway' : current.topic}
-              </div>
-              <p className="text-lg font-bold leading-snug">
-                {flipped ? current.back : current.front}
-              </p>
-              <span className="text-xs text-[var(--text-muted)] flex items-center gap-1 pt-2">
-                <RotateCw className="w-3.5 h-3.5" /> Click card to flip
-              </span>
-            </div>
+            <FlipFlashcard
+              cardKey={current.id || idx}
+              topicLabel={current.topic || 'Concept'}
+              front={current.front}
+              back={current.back}
+              flipped={flipped}
+              onToggle={() => setFlipped((f) => !f)}
+            />
 
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
