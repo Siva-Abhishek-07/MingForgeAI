@@ -23,12 +23,17 @@ async function getPlan(req, res, next) {
   try {
     let plan = await StudyPlan.findOne({ userId: req.user._id }).lean();
     if (!req.user.isDemo && plan && Array.isArray(plan.tasks) && plan.tasks.length > 0) {
-      const [hasMat, hasSyl] = await Promise.all([
-        StudyMaterial.exists({ userId: req.user._id }),
-        Syllabus.exists({ userId: req.user._id }),
+      const [mats, syls] = await Promise.all([
+        StudyMaterial.find({ userId: req.user._id }).select('subjectId').lean(),
+        Syllabus.find({ userId: req.user._id }).select('subjectId').lean(),
       ]);
-      if (!hasMat && !hasSyl) {
-        plan = await generateOrAdaptStudyPlan(req.user._id, 'Cleared empty workspace schedule');
+      const activeIds = new Set([
+        ...mats.map((m) => String(m.subjectId)),
+        ...syls.map((s) => String(s.subjectId)),
+      ]);
+      const hasStaleTasks = plan.tasks.some((t) => !activeIds.has(String(t.subjectId || '')));
+      if (hasStaleTasks) {
+        plan = await generateOrAdaptStudyPlan(req.user._id, 'Refreshed active subjects schedule');
       }
     }
     if (!plan) {

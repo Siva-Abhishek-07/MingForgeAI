@@ -106,8 +106,11 @@ async function generateOrAdaptStudyPlan(userId, adaptationReason = 'Personalized
     }
   }
 
-  // Preserve completed tasks and exclude them BEFORE packing remaining concepts into days
-  const completedTasks = existingPlan ? existingPlan.tasks.filter((t) => t.completed) : [];
+  // Preserve completed tasks ONLY if their subject is still active for this user
+  const allowedSubjectStrSet = new Set(allowedSubjectIds.map((id) => String(id)));
+  const completedTasks = existingPlan
+    ? existingPlan.tasks.filter((t) => t.completed && allowedSubjectStrSet.has(String(t.subjectId || '')))
+    : [];
   const completedConceptIds = new Set(completedTasks.map((t) => String(t.conceptId || '')));
   const completedNames = new Set(completedTasks.map((t) => String(t.topicName || '').toLowerCase()));
 
