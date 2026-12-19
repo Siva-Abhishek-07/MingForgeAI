@@ -69,6 +69,7 @@ export default function SyllabusLearnWorkspacePage() {
   const [checkStoppedStrong, setCheckStoppedStrong] = useState<boolean>(false);
   const [bookmarkedSet, setBookmarkedSet] = useState<Set<string>>(new Set());
   const [lastSceneMap, setLastSceneMap] = useState<Record<string, number>>({});
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
 
   // Content states
   const [explanation, setExplanation] = useState<any>(null);
@@ -516,13 +517,23 @@ export default function SyllabusLearnWorkspacePage() {
     <AppShell requiredRole="student">
       <div className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <Link
-            href={`/syllabus/${syllabusId}`}
-            className="text-xs text-orange-400 hover:underline flex items-center gap-1"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            Edit Selected Topics &amp; Textbook
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setSidebarOpen((o) => !o)}
+              className="px-3 py-1.5 rounded-xl border border-slate-700 text-xs font-semibold text-slate-200 hover:border-orange-500/50 flex items-center gap-1.5 cursor-pointer"
+            >
+              {sidebarOpen ? <ChevronLeft className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+              {sidebarOpen ? 'Collapse Topics Sidebar' : 'Open Topics Sidebar'}
+            </button>
+            <Link
+              href={`/syllabus/${syllabusId}`}
+              className="text-xs text-orange-400 hover:underline flex items-center gap-1"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Edit Selected Topics &amp; Textbook
+            </Link>
+          </div>
 
           <button
             type="button"
@@ -546,7 +557,9 @@ export default function SyllabusLearnWorkspacePage() {
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
             {/* LEFT SIDEBAR */}
+            {sidebarOpen && (
             <aside className="lg:col-span-4 glass-card p-4 space-y-4 lg:sticky lg:top-4">
+              <div className="flex items-start justify-between gap-2">
               <div>
                 {syllabus?.metadata?.subjectCode && (
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-orange-500/20 text-orange-300">
@@ -558,6 +571,16 @@ export default function SyllabusLearnWorkspacePage() {
                   <BookMarked className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                   <span>{selectedBook}</span>
                 </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(false)}
+                title="Collapse sidebar"
+                aria-label="Collapse topics sidebar"
+                className="p-1.5 rounded-lg border border-slate-700/80 text-slate-400 hover:text-orange-300 hover:border-orange-500/50 cursor-pointer shrink-0"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
               </div>
 
               <div className="text-xs font-semibold text-slate-400">
@@ -591,9 +614,10 @@ export default function SyllabusLearnWorkspacePage() {
                 })}
               </div>
             </aside>
+            )}
 
             {/* MAIN CONTENT */}
-            <main className="lg:col-span-8 space-y-5">
+            <main className={`${sidebarOpen ? 'lg:col-span-8' : 'lg:col-span-12'} space-y-5`}>
               {currentItem && (
                 <>
                   <div className="glass-card p-5 space-y-4">

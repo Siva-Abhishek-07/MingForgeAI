@@ -26,6 +26,8 @@ import {
   BookOpen,
   FileText,
   Library,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 
@@ -59,6 +61,7 @@ export function AppShell({
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [desktopCollapsed, setDesktopCollapsed] = useState(false);
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
 
   useEffect(() => {
@@ -67,7 +70,19 @@ export function AppShell({
       setTheme(saved);
       document.documentElement.classList.toggle('dark', saved === 'dark');
     }
+    const savedSidebar = typeof window !== 'undefined' ? localStorage.getItem('mindforge_sidebar_collapsed') : null;
+    if (savedSidebar === 'true') setDesktopCollapsed(true);
   }, []);
+
+  function toggleDesktopSidebar() {
+    setDesktopCollapsed((prev) => {
+      const next = !prev;
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('mindforge_sidebar_collapsed', String(next));
+      }
+      return next;
+    });
+  }
 
   function toggleTheme() {
     const next = theme === 'dark' ? 'light' : 'dark';
@@ -125,22 +140,34 @@ export function AppShell({
 
       {/* Sidebar */}
       <aside
-        className={`${mobileOpen ? 'fixed inset-y-0 left-0 z-50 block' : 'hidden'
-          } lg:block w-68 shrink-0 border-r border-slate-800/80 bg-[#070a15]/95 backdrop-blur-xl p-5 flex flex-col justify-between`}
+        className={`${mobileOpen ? 'fixed inset-y-0 left-0 z-50 block' : 'hidden'} ${
+          desktopCollapsed ? 'lg:hidden' : 'lg:flex'
+        } w-68 shrink-0 border-r border-slate-800/80 bg-[#070a15]/95 backdrop-blur-xl p-5 flex-col justify-between`}
       >
         <div>
-          <Link
-            href={user.role === 'teacher' ? '/teacher' : '/dashboard'}
-            className="hidden lg:flex items-center gap-3 mb-8"
-          >
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-orange-500 via-orange-600 to-purple-600 flex items-center justify-center shadow-lg shadow-orange-500/20">
-              <BrainCircuit className="w-6 h-6 text-white" />
-            </div>
-            <div>
-              <div className="font-bold text-lg leading-none tracking-tight">MindForge AI</div>
-              <div className="text-[11px] text-slate-400 mt-1">StudySync • Bloom 2-Sigma</div>
-            </div>
-          </Link>
+          <div className="hidden lg:flex items-center justify-between gap-2 mb-8">
+            <Link
+              href={user.role === 'teacher' ? '/teacher' : '/dashboard'}
+              className="flex items-center gap-3"
+            >
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-orange-500 via-orange-600 to-purple-600 flex items-center justify-center shadow-lg shadow-orange-500/20">
+                <BrainCircuit className="w-6 h-6 text-white" />
+              </div>
+              <div>
+                <div className="font-bold text-lg leading-none tracking-tight">MindForge AI</div>
+                <div className="text-[11px] text-slate-400 mt-1">StudySync • Bloom 2-Sigma</div>
+              </div>
+            </Link>
+            <button
+              type="button"
+              onClick={toggleDesktopSidebar}
+              title="Collapse sidebar"
+              aria-label="Collapse sidebar"
+              className="p-1.5 rounded-lg border border-slate-800 text-slate-400 hover:text-orange-300 hover:border-orange-500/50 cursor-pointer"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+          </div>
 
           {user.isDemo && (
             <div className="mb-5 px-3 py-2 rounded-xl bg-purple-500/10 border border-purple-500/30 flex items-center gap-2 text-xs text-purple-300">
@@ -210,6 +237,18 @@ export function AppShell({
 
       {/* Main Content */}
       <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
+        {desktopCollapsed && (
+          <div className="hidden lg:flex mb-4">
+            <button
+              type="button"
+              onClick={toggleDesktopSidebar}
+              className="px-3 py-1.5 rounded-xl border border-slate-700/80 text-xs font-semibold text-slate-200 hover:border-orange-500/50 flex items-center gap-1.5 cursor-pointer"
+            >
+              <ChevronRight className="w-3.5 h-3.5 text-orange-400" />
+              Open Menu
+            </button>
+          </div>
+        )}
         {children}
       </main>
     </div>

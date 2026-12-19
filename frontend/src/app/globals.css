@@ -71,14 +71,22 @@ html.dark [class*="border-zinc-700"] {
 
 html.dark .text-slate-400,
 html.dark .text-slate-500,
+html.dark .text-slate-600,
 html.dark .text-zinc-400,
-html.dark .text-zinc-500 {
-  color: #B4C2D4 !important;
+html.dark .text-zinc-500,
+html.dark .text-zinc-600 {
+  color: #C2CFE0 !important;
 }
 
 html.dark .text-slate-300,
 html.dark .text-zinc-300 {
-  color: #DCE4EE !important;
+  color: #E2E8F0 !important;
+}
+
+html.dark .text-slate-700:not(.bg-white *):not([class*="bg-white"] *),
+html.dark .text-slate-800:not(.bg-white *):not([class*="bg-white"] *),
+html.dark .text-slate-900:not(.bg-white *):not([class*="bg-white"] *) {
+  color: #E2E8F0 !important;
 }
 
 html.dark input,
@@ -201,28 +209,42 @@ html:not(.dark) textarea::placeholder {
   color: var(--text-muted) !important;
 }
 
-/* Ensure semantic colored text remains high-contrast in Light Mode */
+/* Ensure semantic colored text remains high-contrast (WCAG AA) in Light Mode */
+html:not(.dark) .text-orange-200,
 html:not(.dark) .text-orange-300,
-html:not(.dark) .text-orange-200 {
+html:not(.dark) .text-orange-400 {
   color: #C2410C !important;
 }
+html:not(.dark) .text-purple-200,
 html:not(.dark) .text-purple-300,
-html:not(.dark) .text-purple-200 {
+html:not(.dark) .text-purple-400 {
   color: #7E22CE !important;
 }
+html:not(.dark) .text-emerald-200,
 html:not(.dark) .text-emerald-300,
-html:not(.dark) .text-emerald-200 {
+html:not(.dark) .text-emerald-400 {
   color: #047857 !important;
 }
+html:not(.dark) .text-rose-200,
 html:not(.dark) .text-rose-300,
-html:not(.dark) .text-rose-200 {
+html:not(.dark) .text-rose-400 {
   color: #BE123C !important;
 }
-html:not(.dark) .text-amber-300 {
+html:not(.dark) .text-amber-200,
+html:not(.dark) .text-amber-300,
+html:not(.dark) .text-amber-400 {
   color: #B45309 !important;
 }
-html:not(.dark) .text-sky-300 {
+html:not(.dark) .text-sky-200,
+html:not(.dark) .text-sky-300,
+html:not(.dark) .text-sky-400,
+html:not(.dark) .text-cyan-300,
+html:not(.dark) .text-cyan-400 {
   color: #0369A1 !important;
+}
+html:not(.dark) .text-yellow-300,
+html:not(.dark) .text-yellow-400 {
+  color: #A16207 !important;
 }
 
 button:focus-visible,
