@@ -1,5 +1,6 @@
 const StudyMaterial = require('../models/StudyMaterial');
 const Concept = require('../models/Concept');
+const ExtractedDiagram = require('../models/ExtractedDiagram');
 const { generatePersonalizedExplanation, answerAssistantQuestion, safeParseJson } = require('../services/aiService');
 const { tracePrerequisiteGap } = require('../services/prerequisiteService');
 const { searchApprovedTextbooks } = require('../services/knowledgeRetrievalService');
@@ -214,9 +215,113 @@ Return ONLY valid JSON:
   }
 }
 
+async function generateDiagramDrill(req, res, next) {
+  try {
+    const {
+      subject = '',
+      topic = '',
+      diagramId = null,
+      diagramTitle = '',
+      componentsToLabel = [],
+      caption = '',
+    } = req.body || {};
+
+    let diagramDoc = null;
+    if (diagramId) {
+      diagramDoc = await ExtractedDiagram.findById(diagramId).lean().catch(() => null);
+    }
+
+    const cleanTopic = String(topic || diagramDoc?.caption || diagramTitle || '').trim();
+    const cleanSubject = String(subject || diagramDoc?.subject || '').trim();
+    if (!cleanTopic && (!Array.isArray(componentsToLabel) || componentsToLabel.length === 0)) {
+      return res.status(400).json({ error: 'topic or diagramId is required.' });
+    }
+
+    const textbookContext = diagramDoc
+      ? `Book: ${diagramDoc.bookTitle} (${diagramDoc.edition || ''}), Page ${diagramDoc.pageNumber}\nCaption: ${diagramDoc.caption || ''}\nExplanation: ${diagramDoc.componentExplanation || ''}`
+      : '';
+
+    let items = [];
+    if (isAnyAiConfigured()) {
+      try {
+        const prompt = `You are MindForge AI's University Exam Diagram Drill Creator.
+Create a "Label the Diagram" exam practice drill for:
+- Subject: ${cleanSubject || 'General'}
+- Topic / Diagram: ${diagramTitle || cleanTopic}
+${Array.isArray(componentsToLabel) && componentsToLabel.length > 0 ? `- Known Components: ${componentsToLabel.join(', ')}` : ''}
+${caption ? `- Caption: ${caption}` : ''}
+${textbookContext ? `\nTEXTBOOK DIAGRAM CONTEXT:\n${textbookContext}` : ''}
+
+Return 4 to 6 essential components that a student MUST label correctly on this diagram in a university exam.
+For each component, give:
+- "label": Exact short technical component name (1-4 words)
+- "clue": Clear function & position clue WITHOUT giving away the label word itself (1 sentence)
+- "hint": A short 3-6 word memory hint
+
+Return ONLY valid JSON:
+{
+  "diagramTitle": "Clear exam diagram title",
+  "items": [
+    { "label": "Component Name", "clue": "Where it sits and what it does in the diagram", "hint": "Short memory cue" }
+  ]
+}`;
+        const response = await generateWithTimeout({
+          contents: prompt,
+          config: { responseMimeType: 'application/json' },
+          timeoutMs: 25000,
+        });
+        const parsed = safeParseJson(response.text);
+        if (parsed && Array.isArray(parsed.items) && parsed.items.length > 0) {
+          items = parsed.items
+            .slice(0, 6)
+            .filter((it) => it && it.label && it.clue)
+            .map((it, idx) => ({
+              id: `lbl-${idx + 1}`,
+              label: String(it.label).trim(),
+              clue: String(it.clue).trim(),
+              hint: String(it.hint || '').trim(),
+            }));
+        }
+      } catch (err) {
+        console.warn('Diagram drill AI fallback:', err.message);
+      }
+    }
+
+    if (items.length === 0) {
+      const baseComps =
+        Array.isArray(componentsToLabel) && componentsToLabel.length > 0
+          ? componentsToLabel.slice(0, 5)
+          : ['Input / Source', 'Core Processing Unit', 'Control / Feedback Path', 'Output Stage'];
+      items = baseComps.map((c, idx) => ({
+        id: `lbl-${idx + 1}`,
+        label: String(c).trim(),
+        clue: `Component #${idx + 1} in the ${diagramTitle || cleanTopic} diagram.`,
+        hint: `Starts with "${String(c).trim().charAt(0).toUpperCase()}"`,
+      }));
+    }
+
+    const scrambledLabels = items
+      .map((it) => it.label)
+      .sort(() => Math.random() - 0.5);
+
+    res.json({
+      diagramTitle: diagramTitle || diagramDoc?.caption || `${cleanTopic} — Labelled Diagram Drill`,
+      diagramImageUrl: diagramDoc ? `/textbook-library/diagrams/${diagramDoc._id}/image` : '',
+      bookReference: diagramDoc
+        ? `${diagramDoc.bookTitle}${diagramDoc.edition ? ` (${diagramDoc.edition})` : ''} • Page ${diagramDoc.pageNumber}`
+        : '',
+      items,
+      scrambledLabels,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   explainMistake,
   diagnosePrerequisites,
   chatAssistant,
   generateExamPrepPack,
+  generateDiagramDrill,
 };

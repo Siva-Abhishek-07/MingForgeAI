@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { ErrorBanner, LoadingCard } from '@/components/StatusStates';
+import { DiagramLabelDrill } from '@/components/DiagramLabelDrill';
 import { apiFetch } from '@/lib/api';
 
 function renderBoldKeywords(text: string) {
@@ -265,6 +266,14 @@ export default function SubjectiveExamPrepPage() {
                       ))}
                     </ul>
                   )}
+                  <div className="pt-2">
+                    <DiagramLabelDrill
+                      subject={prepData.subject || subject}
+                      topic={prepData.topic || topic}
+                      diagramTitle={pack.diagramToDraw.title}
+                      componentsToLabel={pack.diagramToDraw.componentsToLabel}
+                    />
+                  </div>
                 </div>
               )}
 

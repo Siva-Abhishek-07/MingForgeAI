@@ -29,6 +29,7 @@ import { TextbookDiagram } from '@/components/TextbookDiagram';
 import { ExamLabelledDiagram } from '@/components/ExamLabelledDiagram';
 import { TechnicalDiagramViewer } from '@/components/TechnicalDiagramViewer';
 import { OriginalTextbookDiagramCard } from '@/components/OriginalTextbookDiagramCard';
+import { DiagramLabelDrill } from '@/components/DiagramLabelDrill';
 import { HandwrittenShortNotesCard, ShortNotesData } from '@/components/HandwrittenShortNotesCard';
 import { MindMapCanvas } from '@/components/MindMapCanvas';
 import { VideoOverviewPlayer } from '@/components/VideoOverviewPlayer';
@@ -1464,8 +1465,28 @@ export default function SyllabusLearnWorkspacePage() {
                         </div>
                         {Array.isArray(explanation?.originalDiagrams) &&
                           explanation.originalDiagrams.map((orig: any) => (
-                            <OriginalTextbookDiagramCard key={orig.diagramId} item={orig} />
+                            <div key={orig.diagramId} className="space-y-3">
+                              <OriginalTextbookDiagramCard item={orig} />
+                              <DiagramLabelDrill
+                                subject={syllabus?.subjectName || ''}
+                                topic={currentItem.subtopicTitle}
+                                diagramId={orig.diagramId}
+                                diagramTitle={orig.caption || currentItem.subtopicTitle}
+                                caption={orig.caption}
+                              />
+                            </div>
                           ))}
+                        {(!explanation?.originalDiagrams || explanation.originalDiagrams.length === 0) && (
+                          <DiagramLabelDrill
+                            subject={syllabus?.subjectName || ''}
+                            topic={currentItem.subtopicTitle}
+                            diagramTitle={explanation?.examDiagram?.title || explanation?.diagram?.title || currentItem.subtopicTitle}
+                            componentsToLabel={
+                              explanation?.technicalDiagram?.components?.map((c: any) => c.name).filter(Boolean) ||
+                              explanation?.examDiagram?.labels
+                            }
+                          />
+                        )}
                         {explanation?.diagram?.hasDiagram && (
                           <TextbookDiagram
                             diagram={explanation.diagram}
