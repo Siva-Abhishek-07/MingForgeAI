@@ -185,7 +185,11 @@ const VALID_ANIMATION_STYLES = [
   'board_teacher',
 ];
 
-const VALID_THEMES = ['chalkboard', 'blueprint', 'lab_dark', 'bio_emerald', 'matrix_code', 'clean_studio'];
+const VALID_THEMES = ['neso_whiteboard', 'notebook_paper', 'chalkboard', 'blueprint', 'lab_dark', 'bio_emerald', 'matrix_code', 'clean_studio'];
+
+function detectPresentationMode(userPrompt = '') {
+  return /\bhandwriting\b/i.test(String(userPrompt || '')) ? 'handwriting' : 'neso_whiteboard';
+}
 
 function buildPromptAwareFallback({ userPrompt, subject, topic, chapter, perSceneSec, hasDiagramAssets, fallbackPrimary }) {
   const text = `${userPrompt} ${topic} ${subject}`.toLowerCase();
@@ -447,6 +451,7 @@ async function planScriptAndScenes({
   const minScenes = targetMinutes >= 10 ? 7 : targetMinutes >= 5 ? 5 : 3;
   const maxScenes = targetMinutes >= 10 ? 11 : targetMinutes >= 5 ? 8 : 6;
   const perSceneSec = Math.max(12, Math.round((targetMinutes * 60) / ((minScenes + maxScenes) / 2)));
+  const presentationMode = detectPresentationMode(userPrompt);
 
   const passageCatalog = passages.map((p, idx) => ({
     key: `P${idx + 1}`,
@@ -498,7 +503,11 @@ CHOOSE THE BEST "animationStyle" PER SCENE FROM THESE SAFE RENDERERS:
 8. "textbook_diagram": ONLY when Textbook Diagram Assets Available is YES. Provide calloutLabel & panZoomFocus.
 9. "board_teacher": For conceptual intros, analogies, or key exam takeaways. Provide noteGroups: [{ "points": [...], "narrationSegment": "..." }]
 
-CHOOSE "theme": "chalkboard" | "blueprint" | "lab_dark" | "bio_emerald" | "matrix_code" | "clean_studio"
+CHOOSE "theme": ${
+  presentationMode === 'handwriting'
+    ? '"notebook_paper" (MANDATORY: student asked for HANDWRITING mode — use ruled notebook paper, crisp handwritten-style short points, boxed formulas, and hand-drawn diagrams/tables!)'
+    : '"neso_whiteboard" (default clean Neso-Academy style white lecture board) | "blueprint" | "lab_dark" | "bio_emerald" | "matrix_code"'
+}
 CHOOSE "cameraMotion": "static" | "zoom_in" | "pan_left" | "pan_right" | "pulse_focus"
 CHOOSE "transition": "fade" | "slide" | "zoom" | "wipe"
 
@@ -564,7 +573,12 @@ Return ONLY valid JSON:
                 : animStyle === 'animated_flowchart'
                 ? 'animated_flowchart'
                 : 'board_teacher';
-            const theme = VALID_THEMES.includes(s.theme) ? s.theme : 'chalkboard';
+            const theme =
+              presentationMode === 'handwriting'
+                ? 'notebook_paper'
+                : VALID_THEMES.includes(s.theme)
+                ? s.theme
+                : 'neso_whiteboard';
             const keys = Array.isArray(s.supportingPassageKeys)
               ? s.supportingPassageKeys.map((k) => String(k).trim().toUpperCase())
               : [];
@@ -782,6 +796,7 @@ async function renderVideoManifestAdapter({
   topic,
   language,
   durationMinutes,
+  presentationMode = 'neso_whiteboard',
   verificationStatus,
   verificationSummary,
   matchedBook,
@@ -802,6 +817,7 @@ async function renderVideoManifestAdapter({
       topic,
       language,
       durationMinutes,
+      presentationMode,
       verificationStatus,
       verificationSummary,
       matchedBook: matchedBook || null,
@@ -921,12 +937,14 @@ async function runVideoPipelineJob(jobId) {
     await updateJobStage(job, 'synchronizing', 'Synchronizing scenes', 90);
     await updateJobStage(job, 'rendering', 'Rendering video', 96);
 
+    const presentationMode = detectPresentationMode(job.userPrompt);
     const rendered = await renderVideoManifestAdapter({
       timeline: resolved,
       subject: job.subject,
       topic: job.topic,
       language: job.language,
       durationMinutes: durMins,
+      presentationMode,
       verificationStatus: verification.verificationStatus,
       verificationSummary: verification.verificationSummary,
       matchedBook: knowledge.matchedBook || null,
@@ -943,6 +961,7 @@ async function runVideoPipelineJob(jobId) {
       level: 'Intermediate',
       durationMinutes: durMins,
       language: job.language,
+      presentationMode,
       title: rendered.manifest.title,
       introduction: rendered.manifest.introduction,
       objectives: rendered.manifest.objectives,

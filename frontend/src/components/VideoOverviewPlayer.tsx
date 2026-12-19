@@ -90,6 +90,7 @@ export interface VideoOverviewData {
   level?: string;
   durationMinutes: number;
   language: string;
+  presentationMode?: 'neso_whiteboard' | 'handwriting' | string;
   verificationStatus?: 'Textbook verified' | 'Partially verified' | 'Not verified' | string;
   verificationSummary?: string;
   matchedBook?: {
@@ -108,6 +109,37 @@ export interface VideoOverviewData {
 }
 
 export type VideoStylePreset = 'chalkboard' | 'editorial' | 'tech-grid' | 'vibrant';
+
+function drawWritingPen(ctx: CanvasRenderingContext2D, x: number, y: number, elapsed: number) {
+  ctx.save();
+  const bob = Math.sin(elapsed * 18) * 3;
+  ctx.translate(x, y + bob);
+  ctx.rotate(-0.55);
+
+  // Pen nib
+  ctx.fillStyle = '#1e293b';
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(14, -26);
+  ctx.lineTo(-14, -26);
+  ctx.closePath();
+  ctx.fill();
+
+  // Metallic collar
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillRect(-14, -40, 28, 14);
+
+  // Pen barrel (blue/gold)
+  ctx.fillStyle = '#1d4ed8';
+  ctx.beginPath();
+  ctx.roundRect(-15, -180, 30, 140, 8);
+  ctx.fill();
+
+  // Pen clip
+  ctx.fillStyle = '#f59e0b';
+  ctx.fillRect(10, -165, 6, 65);
+  ctx.restore();
+}
 
 function drawClassroomTeacher(
   ctx: CanvasRenderingContext2D,
@@ -408,18 +440,40 @@ export function VideoOverviewPlayer({
     const H = 1080;
     const progress = Math.min(1, elapsedInScene / sceneDuration);
     const animStyle = currentScene.animationStyle || currentScene.sceneType || 'board_teacher';
-    const themeKey = currentScene.theme || 'chalkboard';
+    const isHandwriting =
+      video.presentationMode === 'handwriting' || currentScene.theme === 'notebook_paper';
+    const themeKey = isHandwriting ? 'notebook_paper' : currentScene.theme || 'neso_whiteboard';
+    const isLightSlide = themeKey === 'neso_whiteboard' || themeKey === 'notebook_paper';
     const vd = currentScene.visualData || {};
 
-    const THEME_PALETTES: Record<string, { bg: string; bg2: string; frame: string; accent: string; title: string; grid?: string }> = {
-      chalkboard: { bg: '#132a20', bg2: '#0c1f17', frame: '#78350f', accent: '#fb923c', title: '#fefce8' },
-      blueprint: { bg: '#0f172a', bg2: '#1e293b', frame: '#0284c7', accent: '#38bdf8', title: '#f0f9ff', grid: 'rgba(56,189,248,0.08)' },
-      lab_dark: { bg: '#111827', bg2: '#1f2937', frame: '#f59e0b', accent: '#fbbf24', title: '#fef3c7', grid: 'rgba(251,191,36,0.06)' },
-      bio_emerald: { bg: '#062c22', bg2: '#0b3b2e', frame: '#10b981', accent: '#34d399', title: '#ecfdf5', grid: 'rgba(52,211,153,0.07)' },
-      matrix_code: { bg: '#090d16', bg2: '#111827', frame: '#8b5cf6', accent: '#a78bfa', title: '#f5f3ff', grid: 'rgba(167,139,250,0.07)' },
-      clean_studio: { bg: '#1e293b', bg2: '#0f172a', frame: '#64748b', accent: '#f97316', title: '#f8fafc' },
+    const THEME_PALETTES: Record<
+      string,
+      { bg: string; bg2: string; frame: string; accent: string; title: string; subtitle: string; grid?: string }
+    > = {
+      neso_whiteboard: {
+        bg: '#f8fafc',
+        bg2: '#ffffff',
+        frame: '#cbd5e1',
+        accent: '#2563eb',
+        title: '#0f172a',
+        subtitle: '#475569',
+      },
+      notebook_paper: {
+        bg: '#fffdf7',
+        bg2: '#fefce8',
+        frame: '#d6d3d1',
+        accent: '#dc2626',
+        title: '#b91c1c',
+        subtitle: '#1e3a8a',
+      },
+      chalkboard: { bg: '#132a20', bg2: '#0c1f17', frame: '#78350f', accent: '#fb923c', title: '#fefce8', subtitle: '#cbd5e1' },
+      blueprint: { bg: '#0f172a', bg2: '#1e293b', frame: '#0284c7', accent: '#38bdf8', title: '#f0f9ff', subtitle: '#cbd5e1', grid: 'rgba(56,189,248,0.08)' },
+      lab_dark: { bg: '#111827', bg2: '#1f2937', frame: '#f59e0b', accent: '#fbbf24', title: '#fef3c7', subtitle: '#cbd5e1', grid: 'rgba(251,191,36,0.06)' },
+      bio_emerald: { bg: '#062c22', bg2: '#0b3b2e', frame: '#10b981', accent: '#34d399', title: '#ecfdf5', subtitle: '#cbd5e1', grid: 'rgba(52,211,153,0.07)' },
+      matrix_code: { bg: '#090d16', bg2: '#111827', frame: '#8b5cf6', accent: '#a78bfa', title: '#f5f3ff', subtitle: '#cbd5e1', grid: 'rgba(167,139,250,0.07)' },
+      clean_studio: { bg: '#1e293b', bg2: '#0f172a', frame: '#64748b', accent: '#f97316', title: '#f8fafc', subtitle: '#cbd5e1' },
     };
-    const pal = THEME_PALETTES[themeKey] || THEME_PALETTES.chalkboard;
+    const pal = THEME_PALETTES[themeKey] || THEME_PALETTES.neso_whiteboard;
 
     ctx.save();
     // Scene entry transition (first 0.45s)
@@ -463,29 +517,64 @@ export function VideoOverviewPlayer({
       }
     }
 
+    // Ruled Notebook Paper lines + double red margin for HANDWRITING mode
+    if (isHandwriting) {
+      ctx.strokeStyle = '#dbeafe';
+      ctx.lineWidth = 2;
+      for (let ry = 180; ry < H - 40; ry += 58) {
+        ctx.beginPath();
+        ctx.moveTo(40, ry);
+        ctx.lineTo(W - 40, ry);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = '#fca5a5';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(150, 0);
+      ctx.lineTo(150, H);
+      ctx.moveTo(160, 0);
+      ctx.lineTo(160, H);
+      ctx.stroke();
+    }
+
     // Subtle themed frame
     ctx.strokeStyle = pal.frame;
-    ctx.lineWidth = 14;
-    ctx.strokeRect(7, 7, W - 14, H - 14);
+    ctx.lineWidth = isLightSlide ? 8 : 14;
+    ctx.strokeRect(4, 4, W - 8, H - 8);
 
+    const headerX = isHandwriting ? 195 : 72;
     // Header badge + Scene Title
     ctx.fillStyle = pal.accent;
-    ctx.font = 'bold 24px system-ui, sans-serif';
+    ctx.font = isHandwriting ? 'bold 24px "Comic Sans MS", cursive' : 'bold 24px system-ui, sans-serif';
     ctx.textAlign = 'left';
     ctx.fillText(
-      `SCENE ${sceneIdx + 1} OF ${scenes.length}  •  1080p HD  •  ${animStyle.replace(/_/g, ' ').toUpperCase()}`,
-      72,
-      74
+      isHandwriting
+        ? `Page ${sceneIdx + 1}/${scenes.length}  •  Handwritten Notes`
+        : `SCENE ${sceneIdx + 1} OF ${scenes.length}  •  ${(video.subject || 'Lecture').toUpperCase()}`,
+      headerX,
+      70
     );
 
     ctx.fillStyle = pal.title;
-    ctx.font = '800 44px system-ui, sans-serif';
-    ctx.fillText(currentScene.sceneTitle.slice(0, 62), 72, 132);
+    ctx.font = isHandwriting
+      ? 'bold 46px "Segoe Script", "Comic Sans MS", cursive'
+      : '800 44px system-ui, sans-serif';
+    ctx.fillText(currentScene.sceneTitle.slice(0, 62), headerX, 130);
 
-    if (currentScene.objective) {
-      ctx.fillStyle = 'rgba(226, 232, 240, 0.78)';
+    if (isHandwriting) {
+      // Hand-drawn red underline under title
+      ctx.strokeStyle = '#dc2626';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(headerX, 146);
+      ctx.lineTo(Math.min(W - 100, headerX + currentScene.sceneTitle.length * 24), 146);
+      ctx.stroke();
+    }
+
+    if (currentScene.objective && !isHandwriting) {
+      ctx.fillStyle = pal.subtitle;
       ctx.font = '500 22px system-ui, sans-serif';
-      ctx.fillText(`Goal: ${currentScene.objective.slice(0, 95)}`, 72, 168);
+      ctx.fillText(`Goal: ${currentScene.objective.slice(0, 95)}`, headerX, 168);
     }
 
     const sType = currentScene.sceneType || 'board_teacher';
@@ -1018,30 +1107,71 @@ export function VideoOverviewPlayer({
         pointY: centerY,
       });
     } else {
-      // 9. BOARD TEACHER + OPTIONAL OPENAI ILLUSTRATION
+      // 9. NESO-STYLE CLEAN WHITEBOARD OR HANDWRITTEN NOTEBOOK PEN-WRITING
       const groups =
         currentScene.noteGroups && currentScene.noteGroups.length > 0
           ? currentScene.noteGroups
           : [{ points: [currentScene.sceneTitle, currentScene.captions || video.topic], narrationSegment: currentScene.narration }];
 
       const currentGIdx = Math.min(groups.length - 1, beatIdx);
-      const isWritingPhase = beatProgress < 0.35;
       const supportImg = currentScene.assetUrl ? imageCacheRef.current.get(currentScene.assetUrl) : null;
-      const maxLineChars = supportImg ? 42 : 68;
+      const startX = isHandwriting ? 200 : 96;
+      const maxLineChars = supportImg ? 42 : 70;
 
-      let cursorY = 240;
+      let cursorY = 238;
+      let penTipX = startX;
+      let penTipY = cursorY;
+
       for (let g = 0; g <= currentGIdx; g++) {
         const pts = groups[g].points || [];
-        const visiblePts = g < currentGIdx ? pts.length : Math.max(1, Math.ceil((Math.min(0.35, beatProgress) / 0.35) * pts.length));
+        const isCurrentGroup = g === currentGIdx;
+        const writeFrac = isCurrentGroup ? Math.min(1, beatProgress / 0.55) : 1;
+        const totalChars = pts.reduce((a, p) => a + p.slice(0, maxLineChars).length, 0);
+        let charsBudget = Math.floor(totalChars * writeFrac);
 
-        for (let p = 0; p < Math.min(pts.length, visiblePts); p++) {
-          ctx.fillStyle = g === currentGIdx ? '#fde047' : '#e2e8f0';
-          ctx.font = 'bold 32px Georgia, serif';
-          ctx.textAlign = 'left';
-          ctx.fillText(`•  ${pts[p].slice(0, maxLineChars)}`, 350, cursorY);
-          cursorY += 70;
+        for (let p = 0; p < pts.length; p++) {
+          const lineText = `${isHandwriting ? '→' : '▪'}  ${pts[p].slice(0, maxLineChars)}`;
+          if (isHandwriting) {
+            if (isCurrentGroup && charsBudget <= 0) break;
+            const visibleChars = isCurrentGroup ? Math.min(lineText.length, charsBudget + 3) : lineText.length;
+            const drawn = lineText.slice(0, visibleChars);
+            charsBudget -= pts[p].slice(0, maxLineChars).length;
+
+            ctx.font = 'bold 34px "Segoe Script", "Comic Sans MS", cursive';
+            ctx.fillStyle = isCurrentGroup ? '#1d4ed8' : '#1e3a8a';
+            ctx.textAlign = 'left';
+            ctx.fillText(drawn, startX, cursorY);
+
+            if (isCurrentGroup && visibleChars < lineText.length) {
+              const tw = ctx.measureText(drawn).width;
+              penTipX = startX + tw + 6;
+              penTipY = cursorY - 6;
+            } else if (isCurrentGroup) {
+              penTipX = startX + ctx.measureText(drawn).width + 6;
+              penTipY = cursorY - 6;
+            }
+            cursorY += 58;
+          } else {
+            // Neso Academy clean whiteboard style (no cartoon teacher!)
+            if (isCurrentGroup && p > Math.max(0, Math.ceil(writeFrac * pts.length) - 1)) break;
+            if (isCurrentGroup) {
+              ctx.fillStyle = 'rgba(37, 99, 235, 0.08)';
+              ctx.beginPath();
+              ctx.roundRect(startX - 18, cursorY - 38, supportImg ? 1120 : 1720, 56, 10);
+              ctx.fill();
+            }
+            ctx.fillStyle = isCurrentGroup ? '#dc2626' : '#2563eb';
+            ctx.font = 'bold 30px system-ui, sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText('▪', startX, cursorY);
+
+            ctx.fillStyle = isCurrentGroup ? '#0f172a' : '#334155';
+            ctx.font = isCurrentGroup ? 'bold 31px system-ui, sans-serif' : '500 29px system-ui, sans-serif';
+            ctx.fillText(pts[p].slice(0, maxLineChars), startX + 36, cursorY);
+            cursorY += 68;
+          }
         }
-        cursorY += 26;
+        cursorY += isHandwriting ? 20 : 22;
       }
 
       if (supportImg) {
@@ -1053,26 +1183,28 @@ export function VideoOverviewPlayer({
         ctx.restore();
       }
 
-      const statusText = isWritingPhase
-        ? 'Teacher is writing key notes on the board...'
-        : `Teacher explains: "${(groups[currentGIdx]?.narrationSegment || currentScene.narration).slice(0, 88)}"`;
-      ctx.fillStyle = isWritingPhase ? 'rgba(251, 146, 60, 0.2)' : 'rgba(16, 185, 129, 0.22)';
+      // Bottom explanation callout bar
+      const explainText = (groups[currentGIdx]?.narrationSegment || currentScene.narration).slice(0, 105);
+      ctx.fillStyle = isHandwriting
+        ? 'rgba(220, 38, 38, 0.08)'
+        : isLightSlide
+        ? 'rgba(37, 99, 235, 0.08)'
+        : 'rgba(16, 185, 129, 0.22)';
+      ctx.strokeStyle = isHandwriting ? '#fca5a5' : isLightSlide ? '#93c5fd' : 'transparent';
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.roundRect(350, 830, 1480, 95, 16);
+      ctx.roundRect(startX - 10, 845, W - startX - 70, 92, 14);
       ctx.fill();
-      ctx.fillStyle = '#fefce8';
-      ctx.font = '600 26px system-ui, sans-serif';
-      ctx.textAlign = 'left';
-      ctx.fillText(statusText, 385, 887);
+      if (isLightSlide) ctx.stroke();
 
-      drawClassroomTeacher(ctx, {
-        x: 175,
-        y: 660,
-        isWriting: playing && isWritingPhase,
-        isSpeaking: playing && !isWritingPhase,
-        elapsed: elapsedInScene,
-        pointY: Math.min(720, Math.max(240, cursorY - 60)),
-      });
+      ctx.fillStyle = isHandwriting ? '#b91c1c' : isLightSlide ? '#1e40af' : '#fefce8';
+      ctx.font = isHandwriting ? 'bold 25px "Comic Sans MS", cursive' : '600 25px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(explainText, startX + 22, 900);
+
+      if (isHandwriting && playing && beatProgress < 0.75) {
+        drawWritingPen(ctx, penTipX, penTipY, elapsedInScene);
+      }
     }
     ctx.restore();
   }, [beatIdx, beatProgress, currentScene, elapsedInScene, playing, sceneDuration, sceneIdx, scenes.length, video.topic]);
