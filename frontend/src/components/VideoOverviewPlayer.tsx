@@ -1342,6 +1342,11 @@ export function VideoOverviewPlayer({
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
         seekToGlobalSec(currentGlobalSec + 5);
+      } else if (e.key === 'f' || e.key === 'F') {
+        if (!containerRef.current) return;
+        e.preventDefault();
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+        else containerRef.current.requestFullscreen().catch(() => {});
       }
     };
     window.addEventListener('keydown', onKeyDown);
