@@ -6,6 +6,7 @@ const Question = require('../models/Question');
 const TopicMastery = require('../models/TopicMastery');
 const Explanation = require('../models/Explanation');
 const StudyPlan = require('../models/StudyPlan');
+const Misconception = require('../models/Misconception');
 const { extractTextFromPdfBuffer } = require('../services/pdfService');
 const { extractTopicsFromMaterial } = require('../services/aiService');
 const { recordStudyActivity, extractTimezoneOffset } = require('../services/streakService');
@@ -163,6 +164,11 @@ async function deleteMaterial(req, res, next) {
           isDemo: { $ne: true },
         }),
         Explanation.deleteMany({ conceptId: { $in: orphanConceptIds } }),
+        Misconception.deleteMany({
+          userId: req.user._id,
+          conceptId: { $in: orphanConceptIds },
+          isDemo: { $ne: true },
+        }),
         StudyPlan.updateMany(
           { userId: req.user._id },
           { $pull: { tasks: { conceptId: { $in: orphanConceptIds } } } }
@@ -186,6 +192,11 @@ async function deleteMaterial(req, res, next) {
           deletedSubject = true;
           await Promise.all([
             Question.deleteMany({ subjectId: material.subjectId, isDemo: { $ne: true } }),
+            Misconception.deleteMany({
+              userId: req.user._id,
+              subjectId: material.subjectId,
+              isDemo: { $ne: true },
+            }),
             StudyPlan.updateMany(
               { userId: req.user._id },
               { $pull: { tasks: { subjectId: material.subjectId } } }

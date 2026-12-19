@@ -196,6 +196,10 @@ async function getStudentDashboard(req, res, next) {
       });
     }
 
+    const activeMisconceptions = misconceptions.filter(
+      (m) => !activeSubjectIds || !m.subjectId || activeSubjectIds.has(String(m.subjectId))
+    );
+
     // AI Recommendations
     const recommendations = [];
     if (weakTopics.length > 0) {
@@ -205,11 +209,11 @@ async function getStudentDashboard(req, res, next) {
         detail: 'Low BKT mastery detected. Fixing this unlocks downstream topics faster.',
       });
     }
-    if (misconceptions.length > 0) {
+    if (activeMisconceptions.length > 0) {
       recommendations.push({
         type: 'misconception',
-        title: `Resolve misconception in ${misconceptions[0].conceptName}`,
-        detail: `"${misconceptions[0].misconceptionLabel}" occurred ${misconceptions[0].repeatCount}x.`,
+        title: `Resolve misconception in ${activeMisconceptions[0].conceptName}`,
+        detail: `"${activeMisconceptions[0].misconceptionLabel}" occurred ${activeMisconceptions[0].repeatCount}x.`,
       });
     }
     if (todaysTasks.length > 0) {
@@ -232,7 +236,7 @@ async function getStudentDashboard(req, res, next) {
       upcomingExams,
       todaysStudyPlan: todaysTasks,
       recentQuizzes: quizzes.slice(0, 5),
-      activeMisconceptions: misconceptions,
+      activeMisconceptions,
       recommendations,
       subjectOverview,
       charts: {
