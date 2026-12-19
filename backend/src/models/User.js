@@ -16,7 +16,7 @@ const userSchema = new mongoose.Schema(
     ],
     availableStudyHoursPerDay: { type: Number, default: 3, min: 0.5, max: 16 },
     preferredLanguage: { type: String, enum: ['English', 'Telugu', 'Hindi'], default: 'English' },
-    studyStreak: { type: Number, default: 1 },
+    studyStreak: { type: Number, default: 0 },
     lastActiveDate: { type: Date, default: Date.now },
     lastActiveLocalDate: { type: String, default: '' },
     isDemo: { type: Boolean, default: false },

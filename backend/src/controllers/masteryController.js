@@ -1,6 +1,8 @@
 const TopicMastery = require('../models/TopicMastery');
 const Concept = require('../models/Concept');
 const Subject = require('../models/Subject');
+const StudyMaterial = require('../models/StudyMaterial');
+const Syllabus = require('../models/Syllabus');
 const Misconception = require('../models/Misconception');
 
 async function getMastery(req, res, next) {
@@ -32,12 +34,18 @@ async function getConceptGraph(req, res, next) {
     const subjectFilter = req.user.isDemo
       ? { $or: [{ userId: req.user._id }, { isDemo: true }] }
       : { userId: req.user._id };
-    const [subjects, concepts, masteries] = await Promise.all([
+    const [rawSubjects, concepts, masteries, mats, syls] = await Promise.all([
       Subject.find(subjectFilter).lean(),
       Concept.find({}).sort({ level: 1 }).lean(),
       TopicMastery.find({ userId: req.user._id }).lean(),
+      req.user.isDemo ? Promise.resolve([]) : StudyMaterial.find({ userId: req.user._id }).select('subjectId').lean(),
+      req.user.isDemo ? Promise.resolve([]) : Syllabus.find({ userId: req.user._id }).select('subjectId').lean(),
     ]);
 
+    const activeIds = req.user.isDemo
+      ? null
+      : new Set([...mats.map((m) => String(m.subjectId)), ...syls.map((s) => String(s.subjectId))]);
+    const subjects = activeIds ? rawSubjects.filter((s) => activeIds.has(String(s._id))) : rawSubjects;
     const allowedSubjectIds = new Set(subjects.map((s) => String(s._id)));
     const masteryMap = new Map(masteries.map((m) => [String(m.conceptId), m]));
 

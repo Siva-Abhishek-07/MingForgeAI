@@ -6,6 +6,7 @@ const Subject = require('../models/Subject');
 const Concept = require('../models/Concept');
 
 const StudyMaterial = require('../models/StudyMaterial');
+const Syllabus = require('../models/Syllabus');
 
 async function getStudentDashboard(req, res, next) {
   try {
@@ -14,19 +15,28 @@ async function getStudentDashboard(req, res, next) {
     const materialFilter = req.user.isDemo ? { $or: [{ userId }, { isDemo: true }] } : { userId };
     const subjectFilter = req.user.isDemo ? { $or: [{ userId }, { isDemo: true }] } : { userId };
 
-    const [masteries, quizzes, misconceptions, plan, userMaterials, userSubjects, concepts] = await Promise.all([
+    const [masteries, quizzes, misconceptions, plan, userMaterials, userSyllabi, userSubjects, concepts] = await Promise.all([
       TopicMastery.find({ userId }).populate('subjectId', 'name color').lean(),
       QuizAttempt.find({ userId, status: 'completed' }).sort({ completedAt: -1 }).limit(10).lean(),
       Misconception.find({ userId, status: 'active' }).sort({ priorityScore: -1 }).limit(6).lean(),
       StudyPlan.findOne({ userId }).lean(),
       StudyMaterial.find(materialFilter).lean(),
+      req.user.isDemo ? Promise.resolve([]) : Syllabus.find({ userId }).select('subjectId').lean(),
       Subject.find(subjectFilter).lean(),
       Concept.find({}).lean(),
     ]);
 
-    // Build user-scoped subject map from user's materials, subjects, and masteries
+    const activeSubjectIds = req.user.isDemo
+      ? null
+      : new Set([
+          ...userMaterials.map((m) => String(m.subjectId)),
+          ...userSyllabi.map((s) => String(s.subjectId)),
+        ]);
+
+    // Build user-scoped subject map from user's active materials/syllabi and subjects
     const subjectMap = new Map();
     for (const s of userSubjects) {
+      if (activeSubjectIds && !activeSubjectIds.has(String(s._id))) continue;
       subjectMap.set(String(s._id), { _id: s._id, name: s.name, examDate: s.examDate });
     }
     for (const m of userMaterials) {
@@ -76,21 +86,26 @@ async function getStudentDashboard(req, res, next) {
       };
     });
 
-    const subjects = userSubjects;
+    const subjects = Array.from(subjectMap.values());
+
+    const activeMasteries = masteries.filter((m) => {
+      const sid = String(m.subjectId?._id || m.subjectId || '');
+      return m.attempts > 0 && (!activeSubjectIds || activeSubjectIds.has(sid));
+    });
 
     const overallMastery =
-      masteries.length > 0
-        ? Math.round(masteries.reduce((acc, m) => acc + m.masteryPercentage, 0) / masteries.length)
+      activeMasteries.length > 0
+        ? Math.round(activeMasteries.reduce((acc, m) => acc + m.masteryPercentage, 0) / activeMasteries.length)
         : 0;
 
-    const topicsMastered = masteries.filter((m) => m.masteryPercentage >= 75);
-    const weakTopics = masteries
+    const topicsMastered = activeMasteries.filter((m) => m.masteryPercentage >= 75);
+    const weakTopics = activeMasteries
       .filter((m) => m.masteryPercentage < 60)
       .sort((a, b) => a.masteryPercentage - b.masteryPercentage);
 
-    // Subject-wise mastery for chart
+    // Subject-wise mastery for chart (only active subjects with attempted topics)
     const subjectGroup = new Map();
-    for (const m of masteries) {
+    for (const m of activeMasteries) {
       const sName = m.subjectId?.name || 'General';
       if (!subjectGroup.has(sName)) subjectGroup.set(sName, []);
       subjectGroup.get(sName).push(m.masteryPercentage);
@@ -111,9 +126,9 @@ async function getStudentDashboard(req, res, next) {
         date: new Date(q.completedAt || q.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
       }));
 
-    // Learning progress over time from TopicMastery histories
+    // Learning progress over time from active TopicMastery histories
     const progressPoints = [];
-    for (const m of masteries) {
+    for (const m of activeMasteries) {
       for (const h of m.history || []) {
         progressPoints.push({
           date: new Date(h.timestamp).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
@@ -134,7 +149,7 @@ async function getStudentDashboard(req, res, next) {
     }));
 
     // Strong vs weak topics
-    const strongVsWeakChart = masteries
+    const strongVsWeakChart = activeMasteries
       .slice()
       .sort((a, b) => a.masteryPercentage - b.masteryPercentage)
       .slice(0, 8)
@@ -144,8 +159,10 @@ async function getStudentDashboard(req, res, next) {
         status: m.masteryPercentage >= 70 ? 'Strong' : m.masteryPercentage >= 50 ? 'Developing' : 'Weak',
       }));
 
-    // Today's study plan (Day 1 or uncompleted)
-    const todaysTasks = (plan?.tasks || []).filter((t) => t.dayNumber === 1 || !t.completed).slice(0, 4);
+    // Today's study plan (Day 1 or uncompleted, scoped to active subjects)
+    const todaysTasks = (plan?.tasks || [])
+      .filter((t) => (!activeSubjectIds || activeSubjectIds.has(String(t.subjectId || ''))) && (t.dayNumber === 1 || !t.completed))
+      .slice(0, 4);
 
     // Upcoming exams (user's independent saved exams; demo fallback only for demo accounts)
     const userExams = (req.user.exams || []).map((ex) => ({
@@ -206,11 +223,12 @@ async function getStudentDashboard(req, res, next) {
     res.json({
       welcomeName: req.user.name,
       overallMastery,
-      overallProgress: concepts.length > 0 ? Math.round((topicsMastered.length / Math.max(1, masteries.length)) * 100) : 0,
+      overallProgress:
+        activeMasteries.length > 0 ? Math.round((topicsMastered.length / activeMasteries.length) * 100) : 0,
       topicsMasteredCount: topicsMastered.length,
-      totalTrackedTopics: masteries.length,
+      totalTrackedTopics: activeMasteries.length,
       weakTopics: weakTopics.slice(0, 5),
-      studyStreak: req.user.studyStreak || 1,
+      studyStreak: req.user.studyStreak ?? 0,
       upcomingExams,
       todaysStudyPlan: todaysTasks,
       recentQuizzes: quizzes.slice(0, 5),

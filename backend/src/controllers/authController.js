@@ -83,7 +83,7 @@ async function register(req, res, next) {
       role: 'student',
       subjects: [],
       exams: [],
-      studyStreak: 1,
+      studyStreak: 0,
     });
 
     await generateOrAdaptStudyPlan(user._id, 'Initial study plan created on registration').catch(() => {});
@@ -285,7 +285,7 @@ async function verifyOtp(req, res, next) {
       role: 'student',
       subjects: [],
       exams: [],
-      studyStreak: 1,
+      studyStreak: 0,
     });
 
     await generateOrAdaptStudyPlan(user._id, 'Initial study plan created on verified registration').catch(() => {});
