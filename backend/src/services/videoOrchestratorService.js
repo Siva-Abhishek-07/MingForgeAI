@@ -510,7 +510,7 @@ CHOOSE "theme": ${
   presentationMode === 'handwriting'
     ? '"notebook_paper" (MANDATORY: student asked for HANDWRITING mode — use ruled notebook paper, crisp handwritten-style short points, boxed formulas, and hand-drawn diagrams/tables!)'
     : presentationMode === 'html_animation'
-    ? '"html_stage" (MANDATORY: student asked for HTML ANIMATION mode — populate visualData.htmlAnimation for EVERY scene: { "layout": "flow_pipeline | orbit_cycle | split_compare | pulse_architecture", "badge": "Concept Tag", "centerTitle": "Core Concept", "nodes": [{ "title": "Step/Part", "detail": "2-6 words", "motion": "float | pulse | slide", "narrationSegment": "Exact spoken explanation for this node" }] })'
+    ? '"html_stage" (MANDATORY: student asked for HTML ANIMATION mode — populate visualData.htmlAnimation for EVERY scene: { "layout": "flow_pipeline | orbit_cycle | split_compare | pulse_architecture", "badge": "Concept Tag", "centerTitle": "Core Concept", "nodes": [{ "title": "Step/Part", "detail": "2-6 words", "entityType": "doctor | hospital | database | network | electric | plant | cpu | security | book | gear", "motion": "float | pulse | slide", "narrationSegment": "Exact spoken explanation for this node" }] })'
     : '"neso_whiteboard" (default clean Neso-Academy style white lecture board) | "blueprint" | "lab_dark" | "bio_emerald" | "matrix_code"'
 }
 CHOOSE "cameraMotion": "static" | "zoom_in" | "pan_left" | "pan_right" | "pulse_focus"

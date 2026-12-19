@@ -21,6 +21,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { getToken } from '@/lib/api';
+import { AnimatedRealWorldEntity } from '@/components/AnimatedRealWorldEntity';
 
 const PROD_API_URL = 'https://mingforgeai.onrender.com/api';
 
@@ -1546,11 +1547,18 @@ export function VideoOverviewPlayer({
                           </span>
                         )}
                       </div>
-                      <div className="text-xs sm:text-sm font-bold text-white leading-snug">
+                      <div className="mb-2">
+                        <AnimatedRealWorldEntity
+                          entityType={node.entityType}
+                          text={`${video.topic} ${currentScene.sceneTitle} ${node.title} ${node.detail || ''}`}
+                          active={isActive}
+                        />
+                      </div>
+                      <div className="text-xs sm:text-sm font-bold text-white leading-snug text-center">
                         {node.title}
                       </div>
                       {node.detail && (
-                        <div className="text-[11px] sm:text-xs text-slate-300 mt-1 leading-relaxed">
+                        <div className="text-[11px] sm:text-xs text-slate-300 mt-1 leading-relaxed text-center">
                           {node.detail}
                         </div>
                       )}
