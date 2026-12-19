@@ -116,8 +116,13 @@ async function getStudentDashboard(req, res, next) {
       mastery: Math.round(vals.reduce((a, b) => a + b, 0) / vals.length),
     }));
 
+    // Filter quizzes to active subjects (so deleted materials/subjects don't leave ghost quiz graphs)
+    const activeQuizzes = quizzes.filter(
+      (q) => !activeSubjectIds || !q.subjectId || activeSubjectIds.has(String(q.subjectId))
+    );
+
     // Weekly quiz performance chart
-    const weeklyPerformanceChart = quizzes
+    const weeklyPerformanceChart = activeQuizzes
       .slice()
       .reverse()
       .map((q, idx) => ({
@@ -235,7 +240,7 @@ async function getStudentDashboard(req, res, next) {
       studyStreak: req.user.studyStreak ?? 0,
       upcomingExams,
       todaysStudyPlan: todaysTasks,
-      recentQuizzes: quizzes.slice(0, 5),
+      recentQuizzes: activeQuizzes.slice(0, 5),
       activeMisconceptions,
       recommendations,
       subjectOverview,

@@ -7,6 +7,7 @@ const TopicMastery = require('../models/TopicMastery');
 const Explanation = require('../models/Explanation');
 const StudyPlan = require('../models/StudyPlan');
 const Misconception = require('../models/Misconception');
+const QuizAttempt = require('../models/QuizAttempt');
 const { extractTextFromPdfBuffer } = require('../services/pdfService');
 const { extractTopicsFromMaterial } = require('../services/aiService');
 const { recordStudyActivity, extractTimezoneOffset } = require('../services/streakService');
@@ -169,6 +170,10 @@ async function deleteMaterial(req, res, next) {
           conceptId: { $in: orphanConceptIds },
           isDemo: { $ne: true },
         }),
+        QuizAttempt.deleteMany({
+          userId: req.user._id,
+          conceptId: { $in: orphanConceptIds },
+        }),
         StudyPlan.updateMany(
           { userId: req.user._id },
           { $pull: { tasks: { conceptId: { $in: orphanConceptIds } } } }
@@ -196,6 +201,10 @@ async function deleteMaterial(req, res, next) {
               userId: req.user._id,
               subjectId: material.subjectId,
               isDemo: { $ne: true },
+            }),
+            QuizAttempt.deleteMany({
+              userId: req.user._id,
+              subjectId: material.subjectId,
             }),
             StudyPlan.updateMany(
               { userId: req.user._id },

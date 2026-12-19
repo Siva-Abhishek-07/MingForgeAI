@@ -409,38 +409,45 @@ export default function StudentDashboardPage() {
               </div>
             </div>
 
-            {/* 4 Recharts Analytics (shown only when data exists) */}
-            {(data.charts.subjectMasteryChart?.length > 0 ||
-              data.charts.weeklyPerformanceChart?.length > 0 ||
-              data.charts.learningProgressChart?.length > 0 ||
-              data.charts.strongVsWeakChart?.length > 0) && (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                {data.charts.subjectMasteryChart?.length > 0 && (
-                  <div className="glass-card p-5">
-                    <h3 className="font-bold text-sm text-[var(--text-primary)] mb-3">Subject-Wise Mastery (%)</h3>
-                    <SubjectMasteryChart data={data.charts.subjectMasteryChart} />
-                  </div>
-                )}
-                {data.charts.weeklyPerformanceChart?.length > 0 && (
-                  <div className="glass-card p-5">
-                    <h3 className="font-bold text-sm text-[var(--text-primary)] mb-3">Weekly Quiz Performance (%)</h3>
-                    <WeeklyPerformanceChart data={data.charts.weeklyPerformanceChart} />
-                  </div>
-                )}
-                {data.charts.learningProgressChart?.length > 0 && (
-                  <div className="glass-card p-5">
-                    <h3 className="font-bold text-sm text-[var(--text-primary)] mb-3">Learning Progress Over Time</h3>
-                    <LearningProgressChart data={data.charts.learningProgressChart} />
-                  </div>
-                )}
-                {data.charts.strongVsWeakChart?.length > 0 && (
-                  <div className="glass-card p-5">
-                    <h3 className="font-bold text-sm text-[var(--text-primary)] mb-3">Strong vs Weak Topics</h3>
-                    <StrongVsWeakChart data={data.charts.strongVsWeakChart} />
-                  </div>
-                )}
+            {/* 4 Recharts Analytics (axes always visible; empty when no activity) */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              <div className="glass-card p-5">
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="font-bold text-sm text-[var(--text-primary)]">Subject-Wise Mastery (%)</h3>
+                  {!data.charts.subjectMasteryChart?.length && (
+                    <span className="text-[11px] text-[var(--text-muted)]">No activity yet</span>
+                  )}
+                </div>
+                <SubjectMasteryChart data={data.charts.subjectMasteryChart || []} />
               </div>
-            )}
+              <div className="glass-card p-5">
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="font-bold text-sm text-[var(--text-primary)]">Weekly Quiz Performance (%)</h3>
+                  {!data.charts.weeklyPerformanceChart?.length && (
+                    <span className="text-[11px] text-[var(--text-muted)]">No quizzes yet</span>
+                  )}
+                </div>
+                <WeeklyPerformanceChart data={data.charts.weeklyPerformanceChart || []} />
+              </div>
+              <div className="glass-card p-5">
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="font-bold text-sm text-[var(--text-primary)]">Learning Progress Over Time</h3>
+                  {!data.charts.learningProgressChart?.length && (
+                    <span className="text-[11px] text-[var(--text-muted)]">No activity yet</span>
+                  )}
+                </div>
+                <LearningProgressChart data={data.charts.learningProgressChart || []} />
+              </div>
+              <div className="glass-card p-5">
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="font-bold text-sm text-[var(--text-primary)]">Strong vs Weak Topics</h3>
+                  {!data.charts.strongVsWeakChart?.length && (
+                    <span className="text-[11px] text-[var(--text-muted)]">No activity yet</span>
+                  )}
+                </div>
+                <StrongVsWeakChart data={data.charts.strongVsWeakChart || []} />
+              </div>
+            </div>
 
             {/* Today's Study Plan + Active Misconceptions + Recent Quizzes */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
