@@ -1307,13 +1307,10 @@ export function VideoOverviewPlayer({
     return { idx: 0, offset: 0, dur: sceneDurations[0] || 16 };
   }
 
-  function seekToClientX(clientX: number) {
-    const bar = timelineRef.current;
-    if (!bar || scenes.length === 0) return;
-    const rect = bar.getBoundingClientRect();
-    const pct = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
-    const targetSec = pct * totalDurationSec;
-    const { idx, offset, dur } = getSceneAtGlobalSec(targetSec);
+  function seekToGlobalSec(targetSec: number) {
+    if (scenes.length === 0) return;
+    const clamped = Math.max(0, Math.min(totalDurationSec - 0.05, targetSec));
+    const { idx, offset, dur } = getSceneAtGlobalSec(clamped);
     const targetBeats = getSceneBeats(scenes[idx]);
     const bCount = Math.max(1, targetBeats.length);
     const exactBeatPos = (offset / Math.max(1, dur)) * bCount;
@@ -1326,6 +1323,30 @@ export function VideoOverviewPlayer({
     setBeatIdx(nextBeatIdx);
     setBeatProgress(nextBeatProg);
   }
+
+  function seekToClientX(clientX: number) {
+    const bar = timelineRef.current;
+    if (!bar || scenes.length === 0) return;
+    const rect = bar.getBoundingClientRect();
+    const pct = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+    seekToGlobalSec(pct * totalDurationSec);
+  }
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        seekToGlobalSec(currentGlobalSec - 5);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        seekToGlobalSec(currentGlobalSec + 5);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [currentGlobalSec, totalDurationSec, scenes.length]);
 
   function updateHoverFromClientX(clientX: number) {
     const bar = timelineRef.current;
@@ -1521,6 +1542,22 @@ export function VideoOverviewPlayer({
             title="Restart"
           >
             <RotateCcw className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => seekToGlobalSec(currentGlobalSec - 5)}
+            className="px-2.5 py-2 rounded-xl border border-slate-700 text-xs font-bold cursor-pointer hover:border-orange-400"
+            title="Backward 5 seconds (Left Arrow)"
+          >
+            ← 5s
+          </button>
+          <button
+            type="button"
+            onClick={() => seekToGlobalSec(currentGlobalSec + 5)}
+            className="px-2.5 py-2 rounded-xl border border-slate-700 text-xs font-bold cursor-pointer hover:border-orange-400"
+            title="Forward 5 seconds (Right Arrow)"
+          >
+            5s →
           </button>
           <button
             type="button"
