@@ -125,7 +125,7 @@ export default function PlannerPage() {
           <div>
             <h1 className="text-2xl font-extrabold tracking-tight">Personalized Adaptive Study Planner</h1>
             <p className="text-sm text-slate-400 mt-1">
-              Priority = (1 − Mastery) × (Dependents + 1) × Exam Weight ÷ Time. Automatically adapts after every quiz &amp; exam deadline.
+              Built for subjective university exams: master textbook concepts &amp; written answers first, watch visual lessons, then use quizzes for quick revision.
             </p>
           </div>
           <button
@@ -348,7 +348,7 @@ export default function PlannerPage() {
                                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-orange-500/15 border border-orange-500/40 text-orange-300 hover:bg-orange-500/25"
                               >
                                 <BookOpen className="w-3.5 h-3.5" />
-                                1. Learn Topic
+                                1. Study &amp; Exam Prep
                               </Link>
                               <Link
                                 href={videoHref}
@@ -362,7 +362,7 @@ export default function PlannerPage() {
                                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25"
                               >
                                 <HelpCircle className="w-3.5 h-3.5" />
-                                3. Practice Quiz
+                                3. Quick Revision Quiz
                               </Link>
                             </div>
                           </div>

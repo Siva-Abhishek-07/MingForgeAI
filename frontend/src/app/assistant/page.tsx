@@ -19,7 +19,9 @@ export default function AssistantPage() {
     const qSub = params.get('subject') || '';
     if (qTopic) {
       setTopic(qTopic);
-      setQuestion(`Explain ${qTopic}${qSub ? ` in ${qSub}` : ''} simply with an example so I can prepare before taking a quiz.`);
+      setQuestion(
+        `Explain ${qTopic}${qSub ? ` in ${qSub}` : ''} for a university subjective exam: give a clear definition, step-by-step explanation, key exam points, and a sample 2-mark + long-answer structure.`
+      );
     }
   }, []);
 
