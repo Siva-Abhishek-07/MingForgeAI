@@ -1545,22 +1545,6 @@ export function VideoOverviewPlayer({
           </button>
           <button
             type="button"
-            onClick={() => seekToGlobalSec(currentGlobalSec - 5)}
-            className="px-2.5 py-2 rounded-xl border border-slate-700 text-xs font-bold cursor-pointer hover:border-orange-400"
-            title="Backward 5 seconds (Left Arrow)"
-          >
-            ← 5s
-          </button>
-          <button
-            type="button"
-            onClick={() => seekToGlobalSec(currentGlobalSec + 5)}
-            className="px-2.5 py-2 rounded-xl border border-slate-700 text-xs font-bold cursor-pointer hover:border-orange-400"
-            title="Forward 5 seconds (Right Arrow)"
-          >
-            5s →
-          </button>
-          <button
-            type="button"
             disabled={sceneIdx === 0 && beatIdx === 0}
             onClick={() => {
               if (beatIdx > 0) {
