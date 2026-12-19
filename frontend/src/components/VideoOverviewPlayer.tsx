@@ -1377,9 +1377,40 @@ export function VideoOverviewPlayer({
         </button>
       </div>
 
-      <div className="relative bg-black">
-        <canvas ref={canvasRef} width={1920} height={1080} className="w-full aspect-video block" />
-        <span className="absolute top-3 right-3 px-2.5 py-1 rounded-md bg-black/70 border border-slate-700 text-[10px] font-bold text-orange-300 flex items-center gap-1">
+      <div className="relative bg-black group/video">
+        <canvas
+          ref={canvasRef}
+          width={1920}
+          height={1080}
+          onClick={() => {
+            if (playing) {
+              setPlaying(false);
+              stopSpeech();
+            } else {
+              setPlaying(true);
+            }
+          }}
+          className="w-full aspect-video block cursor-pointer"
+        />
+        {/* Centered Play / Pause Button Overlay */}
+        <button
+          type="button"
+          onClick={() => {
+            if (playing) {
+              setPlaying(false);
+              stopSpeech();
+            } else {
+              setPlaying(true);
+            }
+          }}
+          aria-label={playing ? 'Pause video' : 'Play video'}
+          className={`absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-16 h-16 rounded-full bg-black/65 hover:bg-orange-500 text-white border-2 border-white/80 flex items-center justify-center shadow-2xl transition-opacity cursor-pointer ${
+            playing ? 'opacity-0 group-hover/video:opacity-100' : 'opacity-100'
+          }`}
+        >
+          {playing ? <Pause className="w-7 h-7" /> : <Play className="w-7 h-7 ml-0.5" />}
+        </button>
+        <span className="absolute top-3 right-3 px-2.5 py-1 rounded-md bg-black/70 border border-slate-700 text-[10px] font-bold text-orange-300 flex items-center gap-1 pointer-events-none">
           <Video className="w-3 h-3" /> 1080p 16:9 HD
         </span>
         {showCaptions && (
@@ -1389,7 +1420,7 @@ export function VideoOverviewPlayer({
         )}
       </div>
 
-      {/* Interactive Timeline Scrubber */}
+      {/* Interactive Timeline Scrubber (2 distinct colors: completed vs remaining) */}
       <div className="px-4 pt-3 pb-1 space-y-1.5 select-none">
         <div
           ref={timelineRef}
@@ -1412,12 +1443,16 @@ export function VideoOverviewPlayer({
             setHoverSec(null);
             setIsScrubbing(false);
           }}
-          className="relative h-3 w-full rounded-full bg-slate-800 cursor-pointer group flex items-center"
+          style={{ backgroundColor: '#475569' }}
+          className="relative h-3 w-full rounded-full cursor-pointer group flex items-center overflow-visible"
         >
-          {/* Filled progress */}
+          {/* Completed duration color */}
           <div
-            className="h-full rounded-full bg-gradient-to-r from-orange-500 to-purple-500 transition-all duration-75"
-            style={{ width: `${Math.min(100, totalProgress)}%` }}
+            className="h-full rounded-l-full transition-all duration-75"
+            style={{
+              width: `${Math.min(100, totalProgress)}%`,
+              backgroundColor: '#f97316',
+            }}
           />
           {/* Scene boundary dividers */}
           {sceneDurations.slice(0, -1).map((_, idx) => {
