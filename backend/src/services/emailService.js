@@ -141,6 +141,10 @@ async function sendOtpEmail(recipientEmail, otp) {
   if (isAppsScriptConfigured()) {
     return sendViaAppsScript(recipientEmail, otp);
   }
+  if (process.env.NODE_ENV !== 'production') {
+    console.log(`[LOCAL DEV OTP] ${recipientEmail} -> ${otp}`);
+    return { devMode: true, devOtp: otp };
+  }
   throw new Error(
     'Email delivery service is not configured. Set BREVO_API_KEY + BREVO_SENDER_EMAIL (or GOOGLE_SCRIPT_URL + GOOGLE_SCRIPT_SECRET) on the backend.'
   );

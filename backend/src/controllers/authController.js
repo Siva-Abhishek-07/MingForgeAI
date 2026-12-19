@@ -211,7 +211,7 @@ async function sendOtp(req, res, next) {
     const passwordHash = await bcrypt.hash(password, 10);
 
     // Send email first — only persist & report success if delivery succeeds
-    await sendOtpEmail(cleanEmail, otp);
+    const delivery = await sendOtpEmail(cleanEmail, otp);
 
     await PendingRegistration.findOneAndUpdate(
       { email: cleanEmail },
@@ -230,7 +230,14 @@ async function sendOtp(req, res, next) {
       { upsert: true, new: true }
     );
 
-    res.json({ message: 'OTP sent successfully', expiresInSeconds: 300, cooldownSeconds: 60 });
+    res.json({
+      message: delivery?.devMode
+        ? 'Local dev mode: email service not configured — use the OTP displayed.'
+        : 'OTP sent successfully',
+      expiresInSeconds: 300,
+      cooldownSeconds: 60,
+      ...(delivery?.devMode ? { devOtp: delivery.devOtp } : {}),
+    });
   } catch (err) {
     next(err);
   }

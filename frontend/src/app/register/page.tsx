@@ -48,7 +48,7 @@ export default function RegisterPage() {
       setError('');
       setInfo('');
       setLoading(true);
-      const res = await apiFetch<{ message: string; expiresInSeconds: number; cooldownSeconds: number }>(
+      const res = await apiFetch<{ message: string; expiresInSeconds: number; cooldownSeconds: number; devOtp?: string }>(
         '/auth/send-otp',
         {
           method: 'POST',
@@ -58,7 +58,11 @@ export default function RegisterPage() {
       setExpirySeconds(res.expiresInSeconds || 300);
       setCooldownSeconds(res.cooldownSeconds || 60);
       setOtpDigits(['', '', '', '', '', '']);
-      setInfo(`Verification code sent to ${form.email}`);
+      setInfo(
+        res.devOtp
+          ? `Local dev OTP for ${form.email}: ${res.devOtp}`
+          : `Verification code sent to ${form.email}`
+      );
       setStep('otp');
       setTimeout(() => inputRefs.current[0]?.focus(), 100);
     } catch (err: any) {
