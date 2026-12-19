@@ -409,25 +409,38 @@ export default function StudentDashboardPage() {
               </div>
             </div>
 
-            {/* 4 Recharts Analytics */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-              <div className="glass-card p-5">
-                <h3 className="font-bold text-sm text-[var(--text-primary)] mb-3">Subject-Wise Mastery (%)</h3>
-                <SubjectMasteryChart data={data.charts.subjectMasteryChart} />
+            {/* 4 Recharts Analytics (shown only when data exists) */}
+            {(data.charts.subjectMasteryChart?.length > 0 ||
+              data.charts.weeklyPerformanceChart?.length > 0 ||
+              data.charts.learningProgressChart?.length > 0 ||
+              data.charts.strongVsWeakChart?.length > 0) && (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                {data.charts.subjectMasteryChart?.length > 0 && (
+                  <div className="glass-card p-5">
+                    <h3 className="font-bold text-sm text-[var(--text-primary)] mb-3">Subject-Wise Mastery (%)</h3>
+                    <SubjectMasteryChart data={data.charts.subjectMasteryChart} />
+                  </div>
+                )}
+                {data.charts.weeklyPerformanceChart?.length > 0 && (
+                  <div className="glass-card p-5">
+                    <h3 className="font-bold text-sm text-[var(--text-primary)] mb-3">Weekly Quiz Performance (%)</h3>
+                    <WeeklyPerformanceChart data={data.charts.weeklyPerformanceChart} />
+                  </div>
+                )}
+                {data.charts.learningProgressChart?.length > 0 && (
+                  <div className="glass-card p-5">
+                    <h3 className="font-bold text-sm text-[var(--text-primary)] mb-3">Learning Progress Over Time</h3>
+                    <LearningProgressChart data={data.charts.learningProgressChart} />
+                  </div>
+                )}
+                {data.charts.strongVsWeakChart?.length > 0 && (
+                  <div className="glass-card p-5">
+                    <h3 className="font-bold text-sm text-[var(--text-primary)] mb-3">Strong vs Weak Topics</h3>
+                    <StrongVsWeakChart data={data.charts.strongVsWeakChart} />
+                  </div>
+                )}
               </div>
-              <div className="glass-card p-5">
-                <h3 className="font-bold text-sm text-[var(--text-primary)] mb-3">Weekly Quiz Performance (%)</h3>
-                <WeeklyPerformanceChart data={data.charts.weeklyPerformanceChart} />
-              </div>
-              <div className="glass-card p-5">
-                <h3 className="font-bold text-sm text-[var(--text-primary)] mb-3">Learning Progress Over Time</h3>
-                <LearningProgressChart data={data.charts.learningProgressChart} />
-              </div>
-              <div className="glass-card p-5">
-                <h3 className="font-bold text-sm text-[var(--text-primary)] mb-3">Strong vs Weak Topics</h3>
-                <StrongVsWeakChart data={data.charts.strongVsWeakChart} />
-              </div>
-            </div>
+            )}
 
             {/* Today's Study Plan + Active Misconceptions + Recent Quizzes */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
