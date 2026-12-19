@@ -34,14 +34,14 @@ const studentNav = [
   { href: '/materials', label: 'Study Materials', icon: FileUp },
   { href: '/syllabus', label: 'Syllabus Explorer', icon: BookOpen },
   { href: '/textbooks', label: 'Textbook Library', icon: Library },
-  { href: '/quiz', label: 'AI Quiz & Diagnosis', icon: Sparkles },
-  { href: '/mind-maps', label: 'AI Mind Maps', icon: Network },
-  { href: '/video-overviews', label: 'AI Video Overviews', icon: Clapperboard },
-  { href: '/focus', label: 'Focus Mode', icon: Timer },
-  { href: '/flashcards', label: 'Revision Cards', icon: Layers },
-  { href: '/assistant', label: 'AI Study Assistant', icon: MessageSquare },
-  { href: '/knowledge-graph', label: 'Prerequisite Graph', icon: GitBranch },
   { href: '/planner', label: 'Adaptive Planner', icon: CalendarClock },
+  { href: '/assistant', label: 'Subjective Exam Prep', icon: MessageSquare },
+  { href: '/video-overviews', label: 'AI Video Overviews', icon: Clapperboard },
+  { href: '/quiz', label: 'AI Quiz & Diagnosis', icon: Sparkles },
+  { href: '/flashcards', label: 'Revision Cards', icon: Layers },
+  { href: '/mind-maps', label: 'AI Mind Maps', icon: Network },
+  { href: '/knowledge-graph', label: 'Prerequisite Graph', icon: GitBranch },
+  { href: '/focus', label: 'Focus Mode', icon: Timer },
 ];
 
 const teacherNav = [
