@@ -119,5 +119,71 @@
     "sourceUrl": "https://arxiv.org/pdf/1709.02840",
     "licenseType": "open_access",
     "accessLevel": "public_indexed"
+  },
+  {
+    "title": "Lessons In Electric Circuits, Volume I - DC",
+    "authors": ["Tony R. Kuphaldt"],
+    "edition": "5th Edition",
+    "subject": "Basic Electrical Engineering (DC Circuits)",
+    "branch": "Electrical & Electronics Engineering",
+    "sourceType": "url",
+    "sourceUrl": "https://www.ibiblio.org/kuphaldt/electricCircuits/DC/DC.pdf",
+    "licenseType": "open_access",
+    "accessLevel": "public_indexed"
+  },
+  {
+    "title": "Lessons In Electric Circuits, Volume II - AC",
+    "authors": ["Tony R. Kuphaldt"],
+    "edition": "6th Edition",
+    "subject": "Electrical Circuits & Machines (AC Circuits)",
+    "branch": "Electrical & Electronics Engineering",
+    "sourceType": "url",
+    "sourceUrl": "https://www.ibiblio.org/kuphaldt/electricCircuits/AC/AC.pdf",
+    "licenseType": "open_access",
+    "accessLevel": "public_indexed"
+  },
+  {
+    "title": "Lessons In Electric Circuits, Volume III - Semiconductors",
+    "authors": ["Tony R. Kuphaldt"],
+    "edition": "5th Edition",
+    "subject": "Electronic Devices & Analog Circuits",
+    "branch": "Electronics & Communication Engineering",
+    "sourceType": "url",
+    "sourceUrl": "https://www.ibiblio.org/kuphaldt/electricCircuits/Semi/SEMI.pdf",
+    "licenseType": "open_access",
+    "accessLevel": "public_indexed"
+  },
+  {
+    "title": "Lessons In Electric Circuits, Volume IV - Digital",
+    "authors": ["Tony R. Kuphaldt"],
+    "edition": "4th Edition",
+    "subject": "Digital Logic Design",
+    "branch": "Computer Science & Electronics",
+    "sourceType": "url",
+    "sourceUrl": "https://www.ibiblio.org/kuphaldt/electricCircuits/Digital/DIGI.pdf",
+    "licenseType": "open_access",
+    "accessLevel": "public_indexed"
+  },
+  {
+    "title": "Book of Proof",
+    "authors": ["Richard Hammack"],
+    "edition": "3rd Edition",
+    "subject": "Mathematics & Logic Proofs",
+    "branch": "Mathematics & Engineering",
+    "sourceType": "url",
+    "sourceUrl": "https://richardhammack.github.io/BookOfProof/Main.pdf",
+    "licenseType": "open_access",
+    "accessLevel": "public_indexed"
+  },
+  {
+    "title": "Discrete Mathematics: An Open Introduction",
+    "authors": ["Oscar Levin"],
+    "edition": "3rd Edition",
+    "subject": "Discrete Mathematics",
+    "branch": "Computer Science & Mathematics",
+    "sourceType": "url",
+    "sourceUrl": "https://discrete.openmathbooks.org/pdfs/dmoi3-tablet.pdf",
+    "licenseType": "open_access",
+    "accessLevel": "public_indexed"
   }
 ]
