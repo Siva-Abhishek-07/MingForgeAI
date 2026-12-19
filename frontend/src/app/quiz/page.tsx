@@ -77,7 +77,17 @@ export default function QuizPage() {
         setSubjects(uniqueSubjects);
         setConcepts(meta.concepts || []);
         setMaterials(mats.materials || []);
-        if (uniqueSubjects.length) {
+        const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+        const qSubId = params?.get('subjectId') || '';
+        const qConId = params?.get('conceptId') || '';
+        const matchedSub = qSubId ? uniqueSubjects.find((s) => s._id === qSubId) : null;
+        if (matchedSub) {
+          setSubjectId(matchedSub._id);
+          const matchedCon = qConId
+            ? (meta.concepts || []).find((c) => c._id === qConId)
+            : (meta.concepts || []).find((c) => c.subjectId === matchedSub._id);
+          if (matchedCon) setConceptId(matchedCon._id);
+        } else if (uniqueSubjects.length) {
           setSubjectId(uniqueSubjects[0]._id);
           const firstConcept = (meta.concepts || []).find((c) => c.subjectId === uniqueSubjects[0]._id);
           if (firstConcept) setConceptId(firstConcept._id);

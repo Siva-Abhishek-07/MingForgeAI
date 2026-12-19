@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Send, Sparkles, Globe } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { apiFetch } from '@/lib/api';
@@ -11,6 +11,17 @@ export default function AssistantPage() {
   const [language, setLanguage] = useState<'English' | 'Telugu' | 'Hindi'>('English');
   const [loading, setLoading] = useState(false);
   const [messages, setMessages] = useState<{ role: 'user' | 'ai'; text: string; example?: string }[]>([]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const qTopic = params.get('topic') || '';
+    const qSub = params.get('subject') || '';
+    if (qTopic) {
+      setTopic(qTopic);
+      setQuestion(`Explain ${qTopic}${qSub ? ` in ${qSub}` : ''} simply with an example so I can prepare before taking a quiz.`);
+    }
+  }, []);
 
   async function handleAsk(e: React.FormEvent) {
     e.preventDefault();

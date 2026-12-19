@@ -43,6 +43,16 @@ export default function VideoOverviewsPage() {
   }
 
   useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const qSub = params.get('subject') || '';
+      const qTopic = params.get('topic') || '';
+      if (qSub) setSubject(qSub);
+      if (qTopic) {
+        setTopic(qTopic);
+        setUserPrompt(`Explain ${qTopic}${qSub ? ` (${qSub})` : ''} clearly with step-by-step visuals and examples.`);
+      }
+    }
     if (user?.role === 'student') {
       apiFetch<any>('/dashboard/student')
         .then((res) => {

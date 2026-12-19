@@ -1,13 +1,27 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { CalendarClock, RefreshCw, CheckCircle2, Circle, Sparkles, Clock, ChevronLeft, ChevronRight } from 'lucide-react';
+import Link from 'next/link';
+import {
+  BookOpen,
+  CalendarClock,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Circle,
+  Clapperboard,
+  Clock,
+  HelpCircle,
+  RefreshCw,
+  Sparkles,
+} from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { LoadingCard, ErrorBanner } from '@/components/StatusStates';
 import { apiFetch } from '@/lib/api';
 
 export default function PlannerPage() {
   const [plan, setPlan] = useState<any>(null);
+  const [syllabi, setSyllabi] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [regenerating, setRegenerating] = useState(false);
   const [reschedulingTaskId, setReschedulingTaskId] = useState<string | null>(null);
@@ -20,8 +34,12 @@ export default function PlannerPage() {
     try {
       setError('');
       setLoading(true);
-      const res = await apiFetch<{ plan: any }>('/planner');
+      const [res, sylRes] = await Promise.all([
+        apiFetch<{ plan: any }>('/planner'),
+        apiFetch<{ syllabi: any[] }>('/syllabus').catch(() => ({ syllabi: [] })),
+      ]);
       setPlan(res.plan);
+      setSyllabi(sylRes.syllabi || []);
       if (res.plan?.availableHoursPerDay) {
         setAvailableHours(res.plan.availableHoursPerDay);
       }
@@ -193,8 +211,18 @@ export default function PlannerPage() {
             </div>
 
             {groupedDays.size === 0 ? (
-              <div className="glass-card p-8 text-center text-sm text-slate-400">
-                No study topics scheduled yet. Upload study materials or add subjects to generate your adaptive timetable.
+              <div className="glass-card p-8 text-center space-y-4">
+                <p className="text-sm text-slate-300">
+                  No study topics scheduled yet. Upload a Study Material PDF or Syllabus PDF to generate your personalized study plan.
+                </p>
+                <div className="flex flex-wrap justify-center gap-3 text-xs font-semibold">
+                  <Link href="/materials" className="btn-primary px-4 py-2 rounded-xl">
+                    Upload Study Material
+                  </Link>
+                  <Link href="/syllabus" className="px-4 py-2 rounded-xl border border-slate-700 hover:border-orange-400 text-slate-200">
+                    Upload Syllabus PDF
+                  </Link>
+                </div>
               </div>
             ) : (
               <div className="space-y-5">
@@ -216,16 +244,36 @@ export default function PlannerPage() {
                       </div>
 
                       <div className="space-y-2.5">
-                        {tasks.map((task: any) => (
+                        {tasks.map((task: any) => {
+                          const matchedSyllabus = syllabi.find(
+                            (s) =>
+                              (task.subjectId && String(s.subjectId) === String(task.subjectId)) ||
+                              String(s.subjectName || '').trim().toLowerCase() ===
+                                String(task.subjectName || '').trim().toLowerCase()
+                          );
+                          const learnHref = matchedSyllabus
+                            ? `/syllabus/${matchedSyllabus._id}/learn`
+                            : `/assistant?subject=${encodeURIComponent(task.subjectName || '')}&topic=${encodeURIComponent(
+                                task.topicName || ''
+                              )}`;
+                          const videoHref = `/video-overviews?subject=${encodeURIComponent(
+                            task.subjectName || ''
+                          )}&topic=${encodeURIComponent(task.topicName || '')}`;
+                          const quizHref = `/quiz?subjectId=${encodeURIComponent(
+                            String(task.subjectId || '')
+                          )}&conceptId=${encodeURIComponent(String(task.conceptId || ''))}`;
+
+                          return (
                           <div
                             key={task._id}
                             onClick={() => handleToggleTask(task._id, task.completed)}
-                            className={`p-3.5 rounded-xl border cursor-pointer transition flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                            className={`p-3.5 rounded-xl border cursor-pointer transition flex flex-col gap-3 ${
                               task.completed
                                 ? 'bg-emerald-500/5 border-emerald-500/30 opacity-75'
                                 : 'bg-slate-900/70 border-slate-800 hover:border-orange-500/40'
                             }`}
                           >
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                             <div className="flex items-start gap-3">
                               {task.completed ? (
                                 <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
@@ -289,8 +337,37 @@ export default function PlannerPage() {
                                 </div>
                               )}
                             </div>
+                            </div>
+
+                            <div
+                              onClick={(e) => e.stopPropagation()}
+                              className="flex flex-wrap items-center gap-2 pl-8 pt-2 border-t border-slate-800/60 text-[11px] font-semibold"
+                            >
+                              <Link
+                                href={learnHref}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-orange-500/15 border border-orange-500/40 text-orange-300 hover:bg-orange-500/25"
+                              >
+                                <BookOpen className="w-3.5 h-3.5" />
+                                1. Learn Topic
+                              </Link>
+                              <Link
+                                href={videoHref}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-purple-500/15 border border-purple-500/40 text-purple-300 hover:bg-purple-500/25"
+                              >
+                                <Clapperboard className="w-3.5 h-3.5" />
+                                2. Video Lesson
+                              </Link>
+                              <Link
+                                href={quizHref}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25"
+                              >
+                                <HelpCircle className="w-3.5 h-3.5" />
+                                3. Practice Quiz
+                              </Link>
+                            </div>
                           </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     </div>
                   ))}
