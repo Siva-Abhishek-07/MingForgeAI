@@ -185,10 +185,13 @@ const VALID_ANIMATION_STYLES = [
   'board_teacher',
 ];
 
-const VALID_THEMES = ['neso_whiteboard', 'notebook_paper', 'chalkboard', 'blueprint', 'lab_dark', 'bio_emerald', 'matrix_code', 'clean_studio'];
+const VALID_THEMES = ['neso_whiteboard', 'notebook_paper', 'html_stage', 'chalkboard', 'blueprint', 'lab_dark', 'bio_emerald', 'matrix_code', 'clean_studio'];
 
 function detectPresentationMode(userPrompt = '') {
-  return /\bhand[\s-]*writ(?:ing|ten)\b/i.test(String(userPrompt || '')) ? 'handwriting' : 'neso_whiteboard';
+  const txt = String(userPrompt || '');
+  if (/\bhand[\s-]*writ(?:ing|ten)\b/i.test(txt)) return 'handwriting';
+  if (/\banimation(s|ted)?\b/i.test(txt)) return 'html_animation';
+  return 'neso_whiteboard';
 }
 
 function buildPromptAwareFallback({ userPrompt, subject, topic, chapter, perSceneSec, hasDiagramAssets, fallbackPrimary }) {
@@ -506,6 +509,8 @@ CHOOSE THE BEST "animationStyle" PER SCENE FROM THESE SAFE RENDERERS:
 CHOOSE "theme": ${
   presentationMode === 'handwriting'
     ? '"notebook_paper" (MANDATORY: student asked for HANDWRITING mode — use ruled notebook paper, crisp handwritten-style short points, boxed formulas, and hand-drawn diagrams/tables!)'
+    : presentationMode === 'html_animation'
+    ? '"html_stage" (MANDATORY: student asked for HTML ANIMATION mode — populate visualData.htmlAnimation for EVERY scene: { "layout": "flow_pipeline | orbit_cycle | split_compare | pulse_architecture", "badge": "Concept Tag", "centerTitle": "Core Concept", "nodes": [{ "title": "Step/Part", "detail": "2-6 words", "motion": "float | pulse | slide", "narrationSegment": "Exact spoken explanation for this node" }] })'
     : '"neso_whiteboard" (default clean Neso-Academy style white lecture board) | "blueprint" | "lab_dark" | "bio_emerald" | "matrix_code"'
 }
 CHOOSE "cameraMotion": "static" | "zoom_in" | "pan_left" | "pan_right" | "pulse_focus"
@@ -576,6 +581,8 @@ Return ONLY valid JSON:
             const theme =
               presentationMode === 'handwriting'
                 ? 'notebook_paper'
+                : presentationMode === 'html_animation'
+                ? 'html_stage'
                 : VALID_THEMES.includes(s.theme)
                 ? s.theme
                 : 'neso_whiteboard';

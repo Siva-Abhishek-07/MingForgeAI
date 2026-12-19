@@ -43,7 +43,7 @@ const videoOverviewSchema = new mongoose.Schema(
     level: { type: String, enum: ['Beginner', 'Intermediate', 'Advanced'], default: 'Intermediate' },
     durationMinutes: { type: Number, default: 2 },
     language: { type: String, enum: ['English', 'Telugu', 'Hindi'], default: 'English' },
-    presentationMode: { type: String, enum: ['neso_whiteboard', 'handwriting'], default: 'neso_whiteboard' },
+    presentationMode: { type: String, enum: ['neso_whiteboard', 'handwriting', 'html_animation'], default: 'neso_whiteboard' },
     title: { type: String, required: true },
     introduction: { type: String, default: '' },
     objectives: [{ type: String }],

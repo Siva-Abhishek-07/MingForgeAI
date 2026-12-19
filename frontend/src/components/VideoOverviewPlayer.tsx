@@ -272,6 +272,11 @@ export function VideoOverviewPlayer({
   function getSceneBeats(sc?: VideoScene): { text: string }[] {
     if (!sc) return [];
     const vd = sc.visualData || {};
+    if (Array.isArray(vd.htmlAnimation?.nodes) && vd.htmlAnimation.nodes.length > 0) {
+      return vd.htmlAnimation.nodes.map((n: any) => ({
+        text: String(n.narrationSegment || `${n.title || ''}. ${n.detail || ''}`).replace(/[*_`#]/g, '').trim(),
+      }));
+    }
     if (Array.isArray(vd.frames) && vd.frames.length > 0) {
       return vd.frames.map((f: any) => ({
         text: String(f.narrationSegment || f.note || sc.narration).replace(/[*_`#]/g, '').trim(),
@@ -1366,6 +1371,53 @@ export function VideoOverviewPlayer({
   const vStatus = video.verificationStatus || 'Not verified';
   const isVerified = vStatus.toLowerCase() === 'textbook verified';
   const isPartial = vStatus.toLowerCase() === 'partially verified';
+  const isHtmlAnimation =
+    video.presentationMode === 'html_animation' ||
+    currentScene?.theme === 'html_stage' ||
+    Boolean(currentScene?.visualData?.htmlAnimation);
+
+  const htmlAnimSpec = (() => {
+    const raw = currentScene?.visualData?.htmlAnimation;
+    if (raw && Array.isArray(raw.nodes) && raw.nodes.length > 0) return raw;
+    // Synthesize safe HTML animated nodes from any scene structure
+    const vd = currentScene?.visualData || {};
+    const nodes =
+      (currentScene?.flowBlocks || []).map((b) => ({
+        title: b.label,
+        detail: b.detail || '',
+        narrationSegment: b.narrationSegment || '',
+      })) ||
+      [];
+    if (nodes.length > 0) return { layout: 'flow_pipeline', badge: 'Animated Flow', nodes };
+    if (Array.isArray(vd.steps) && vd.steps.length > 0) {
+      return {
+        layout: 'flow_pipeline',
+        badge: 'Step-by-Step Animation',
+        nodes: vd.steps.map((s: any, i: number) => ({
+          title: s.label || s.equation || `Step ${i + 1}`,
+          detail: s.meaning || s.narrationSegment || '',
+        })),
+      };
+    }
+    if (Array.isArray(vd.stages) && vd.stages.length > 0) {
+      return {
+        layout: 'orbit_cycle',
+        badge: 'Process Cycle Animation',
+        centerTitle: video.topic,
+        nodes: vd.stages.map((s: any) => ({ title: s.title, detail: s.detail || '' })),
+      };
+    }
+    const pts = (currentScene?.noteGroups || []).flatMap((g) => g.points || []);
+    return {
+      layout: 'pulse_architecture',
+      badge: 'Interactive HTML5 Animation',
+      centerTitle: currentScene?.sceneTitle || video.topic,
+      nodes: (pts.length > 0 ? pts : [currentScene?.captions || video.topic]).slice(0, 4).map((p, i) => ({
+        title: `Concept ${i + 1}`,
+        detail: p,
+      })),
+    };
+  })();
 
   return (
     <div ref={containerRef} className="glass-card overflow-hidden">
@@ -1404,20 +1456,128 @@ export function VideoOverviewPlayer({
       </div>
 
       <div className="relative bg-black group/video">
-        <canvas
-          ref={canvasRef}
-          width={1920}
-          height={1080}
-          onClick={() => {
-            if (playing) {
-              setPlaying(false);
-              stopSpeech();
-            } else {
-              setPlaying(true);
-            }
-          }}
-          className="w-full aspect-video block cursor-pointer"
-        />
+        {isHtmlAnimation ? (
+          <div
+            onClick={() => {
+              if (playing) {
+                setPlaying(false);
+                stopSpeech();
+              } else {
+                setPlaying(true);
+              }
+            }}
+            className="w-full aspect-video relative overflow-hidden cursor-pointer bg-gradient-to-br from-slate-950 via-indigo-950/90 to-slate-900 p-6 sm:p-10 flex flex-col justify-between select-none"
+          >
+            {/* Animated subtle background grid & glow */}
+            <div
+              className="absolute inset-0 opacity-20 pointer-events-none"
+              style={{
+                backgroundImage:
+                  'radial-gradient(circle at 20% 25%, rgba(249,115,22,0.45), transparent 45%), radial-gradient(circle at 80% 75%, rgba(168,85,247,0.45), transparent 45%), linear-gradient(rgba(148,163,184,0.12) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,0.12) 1px, transparent 1px)',
+                backgroundSize: '100% 100%, 100% 100%, 44px 44px, 44px 44px',
+              }}
+            />
+
+            {/* Scene Header */}
+            <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-orange-500/20 border border-orange-400/40 text-orange-300">
+                  <span className="w-2 h-2 rounded-full bg-orange-400 animate-ping" />
+                  HTML5 Animation • Scene {sceneIdx + 1}/{scenes.length}
+                </span>
+                <h3 className="text-lg sm:text-2xl lg:text-3xl font-extrabold text-white mt-2">
+                  {currentScene.sceneTitle}
+                </h3>
+                {currentScene.objective && (
+                  <p className="text-xs sm:text-sm text-slate-300 mt-0.5">{currentScene.objective}</p>
+                )}
+              </div>
+              {htmlAnimSpec.badge && (
+                <span className="px-3 py-1 rounded-xl bg-purple-500/20 border border-purple-400/40 text-xs font-bold text-purple-200">
+                  {htmlAnimSpec.badge}
+                </span>
+              )}
+            </div>
+
+            {/* Animated SVG Flow & Interactive Node Stage */}
+            <div className="relative z-10 my-auto py-4">
+              {htmlAnimSpec.centerTitle && htmlAnimSpec.layout !== 'flow_pipeline' && (
+                <div className="flex justify-center mb-4">
+                  <div className="px-5 py-2.5 rounded-2xl bg-gradient-to-r from-orange-500/30 to-purple-500/30 border border-orange-400/50 text-sm sm:text-base font-extrabold text-white shadow-lg animate-pulse">
+                    {htmlAnimSpec.centerTitle}
+                  </div>
+                </div>
+              )}
+
+              <div
+                className={`grid gap-3 sm:gap-4 items-center ${
+                  (htmlAnimSpec.nodes || []).length <= 2
+                    ? 'grid-cols-1 sm:grid-cols-2'
+                    : (htmlAnimSpec.nodes || []).length === 3
+                    ? 'grid-cols-1 sm:grid-cols-3'
+                    : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
+                }`}
+              >
+                {(htmlAnimSpec.nodes || []).slice(0, 4).map((node: any, idx: number) => {
+                  const isActive = idx === Math.min((htmlAnimSpec.nodes || []).length - 1, beatIdx);
+                  const isRevealed = idx <= beatIdx;
+                  return (
+                    <div
+                      key={idx}
+                      className={`relative rounded-2xl p-3.5 sm:p-4 border transition-all duration-500 ${
+                        isActive
+                          ? 'bg-gradient-to-br from-orange-500/25 to-purple-600/25 border-orange-400 ring-2 ring-orange-400/60 scale-[1.03] shadow-xl shadow-orange-500/20 opacity-100 translate-y-0'
+                          : isRevealed
+                          ? 'bg-slate-900/80 border-slate-700 opacity-90 translate-y-0'
+                          : 'bg-slate-900/40 border-slate-800/70 opacity-35 translate-y-2'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <span
+                          className={`w-6 h-6 rounded-full text-[11px] font-extrabold flex items-center justify-center ${
+                            isActive ? 'bg-orange-500 text-white animate-bounce' : 'bg-slate-800 text-slate-300'
+                          }`}
+                        >
+                          {idx + 1}
+                        </span>
+                        {isActive && (
+                          <span className="text-[10px] font-bold uppercase text-orange-300 animate-pulse">
+                            Active Step
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs sm:text-sm font-bold text-white leading-snug">
+                        {node.title}
+                      </div>
+                      {node.detail && (
+                        <div className="text-[11px] sm:text-xs text-slate-300 mt-1 leading-relaxed">
+                          {node.detail}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="relative z-10 h-6" />
+          </div>
+        ) : (
+          <canvas
+            ref={canvasRef}
+            width={1920}
+            height={1080}
+            onClick={() => {
+              if (playing) {
+                setPlaying(false);
+                stopSpeech();
+              } else {
+                setPlaying(true);
+              }
+            }}
+            className="w-full aspect-video block cursor-pointer"
+          />
+        )}
         {/* Centered Play / Pause Button Overlay */}
         <button
           type="button"
