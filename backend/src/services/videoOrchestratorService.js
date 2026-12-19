@@ -188,7 +188,7 @@ const VALID_ANIMATION_STYLES = [
 const VALID_THEMES = ['neso_whiteboard', 'notebook_paper', 'chalkboard', 'blueprint', 'lab_dark', 'bio_emerald', 'matrix_code', 'clean_studio'];
 
 function detectPresentationMode(userPrompt = '') {
-  return /\bhandwriting\b/i.test(String(userPrompt || '')) ? 'handwriting' : 'neso_whiteboard';
+  return /\bhand[\s-]*writ(?:ing|ten)\b/i.test(String(userPrompt || '')) ? 'handwriting' : 'neso_whiteboard';
 }
 
 function buildPromptAwareFallback({ userPrompt, subject, topic, chapter, perSceneSec, hasDiagramAssets, fallbackPrimary }) {

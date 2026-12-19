@@ -1011,38 +1011,54 @@ export function VideoOverviewPlayer({
       ctx.textAlign = 'left';
       ctx.fillText(String(steps[activeStep]?.narrationSegment || currentScene.narration).slice(0, 110), 156, 888);
     } else if (animStyle === 'formula_derivation') {
-      // 7. PROGRESSIVE FORMULA DERIVATION RENDERER
+      // 7. PROGRESSIVE FORMULA DERIVATION RENDERER (ADAPTS TO HANDWRITING & NESO WHITEBOARD)
       const steps: any[] = Array.isArray(vd.steps) && vd.steps.length > 0 ? vd.steps : [{ equation: currentScene.sceneTitle, meaning: currentScene.captions }];
       const activeStep = Math.min(steps.length - 1, beatIdx);
+      const startX = isHandwriting ? 200 : 120;
 
       steps.slice(0, activeStep + 1).forEach((st, idx) => {
-        const ry = 230 + idx * 145;
+        const ry = 225 + idx * 145;
         const isCurr = idx === activeStep;
-        ctx.fillStyle = isCurr ? 'rgba(249, 115, 22, 0.18)' : 'rgba(15, 23, 42, 0.72)';
-        ctx.strokeStyle = isCurr ? pal.accent : '#334155';
+        ctx.fillStyle = isHandwriting
+          ? isCurr
+            ? 'rgba(220, 38, 38, 0.08)'
+            : 'rgba(255, 255, 255, 0.6)'
+          : isLightSlide
+          ? isCurr
+            ? '#eff6ff'
+            : '#f8fafc'
+          : isCurr
+          ? 'rgba(249, 115, 22, 0.18)'
+          : 'rgba(15, 23, 42, 0.72)';
+        ctx.strokeStyle = isHandwriting ? (isCurr ? '#dc2626' : '#1d4ed8') : isCurr ? pal.accent : isLightSlide ? '#cbd5e1' : '#334155';
         ctx.lineWidth = isCurr ? 4 : 2;
         ctx.beginPath();
-        ctx.roundRect(120, ry, 1680, 118, 16);
+        ctx.roundRect(startX, ry, W - startX - 90, 118, 14);
         ctx.fill();
         ctx.stroke();
 
-        ctx.fillStyle = isCurr ? '#fde047' : '#f8fafc';
-        ctx.font = 'bold 34px monospace';
+        ctx.fillStyle = isHandwriting ? '#b91c1c' : isLightSlide ? (isCurr ? '#1d4ed8' : '#0f172a') : isCurr ? '#fde047' : '#f8fafc';
+        ctx.font = isHandwriting ? 'bold 34px "Segoe Script", "Comic Sans MS", cursive' : 'bold 34px monospace';
         ctx.textAlign = 'left';
-        ctx.fillText(String(st.equation || st.label || '').slice(0, 58), 160, ry + 54);
-        ctx.fillStyle = '#cbd5e1';
-        ctx.font = '500 22px system-ui, sans-serif';
-        ctx.fillText(String(st.meaning || st.narrationSegment || '').slice(0, 96), 160, ry + 94);
+        ctx.fillText(String(st.equation || st.label || '').slice(0, 58), startX + 36, ry + 54);
+        ctx.fillStyle = isHandwriting ? '#1e3a8a' : isLightSlide ? '#475569' : '#cbd5e1';
+        ctx.font = isHandwriting ? 'bold 22px "Comic Sans MS", cursive' : '500 22px system-ui, sans-serif';
+        ctx.fillText(String(st.meaning || st.narrationSegment || '').slice(0, 96), startX + 36, ry + 94);
       });
+
+      if (isHandwriting && playing && beatProgress < 0.75) {
+        drawWritingPen(ctx, startX + 520, 275 + activeStep * 145, elapsedInScene);
+      }
     } else if (animStyle === 'animated_flowchart' || sType === 'animated_flowchart') {
-      // 8. STEP-BY-STEP TEACHER-DRAWN FLOWCHART (LOCKED TO ACTIVE AUDIO BEAT)
+      // 8. STEP-BY-STEP FLOWCHART (ADAPTS TO HANDWRITING & NESO WHITEBOARD, NO CARTOON AVATAR)
       const blocks = currentScene.flowBlocks || [];
       const activeIdx = Math.min(Math.max(0, blocks.length - 1), beatIdx);
-      const blockW = 300;
-      const blockH = 140;
-      const gap = 58;
-      const startX = 330;
-      const centerY = 470;
+      const count = Math.max(1, Math.min(5, blocks.length));
+      const blockW = Math.min(320, Math.floor((W - (isHandwriting ? 320 : 220)) / count) - 48);
+      const blockH = 150;
+      const gap = 52;
+      const startX = isHandwriting ? 210 : 120;
+      const centerY = 460;
 
       for (let i = 0; i <= activeIdx && i < blocks.length; i++) {
         const bx = startX + i * (blockW + gap);
@@ -1050,13 +1066,13 @@ export function VideoOverviewPlayer({
         const isCurrent = i === activeIdx;
 
         if (i > 0) {
-          ctx.strokeStyle = '#facc15';
+          ctx.strokeStyle = isHandwriting ? '#dc2626' : isLightSlide ? '#2563eb' : '#facc15';
           ctx.lineWidth = 5;
           ctx.beginPath();
           ctx.moveTo(bx - gap + 6, centerY);
           ctx.lineTo(bx - 10, centerY);
           ctx.stroke();
-          ctx.fillStyle = '#facc15';
+          ctx.fillStyle = isHandwriting ? '#dc2626' : isLightSlide ? '#2563eb' : '#facc15';
           ctx.beginPath();
           ctx.moveTo(bx - 4, centerY);
           ctx.lineTo(bx - 18, centerY - 10);
@@ -1065,47 +1081,55 @@ export function VideoOverviewPlayer({
           ctx.fill();
         }
 
-        ctx.fillStyle = isCurrent ? '#ea580c' : '#1e3a2f';
-        ctx.strokeStyle = isCurrent ? '#fde047' : '#86efac';
+        ctx.fillStyle = isHandwriting
+          ? isCurrent
+            ? 'rgba(220, 38, 38, 0.1)'
+            : '#fffdf7'
+          : isLightSlide
+          ? isCurrent
+            ? '#2563eb'
+            : '#eff6ff'
+          : isCurrent
+          ? '#ea580c'
+          : '#1e3a2f';
+        ctx.strokeStyle = isHandwriting ? (isCurrent ? '#dc2626' : '#1d4ed8') : isLightSlide ? '#2563eb' : isCurrent ? '#fde047' : '#86efac';
         ctx.lineWidth = isCurrent ? 5 : 3;
         ctx.beginPath();
-        ctx.roundRect(bx, by, blockW, blockH, 20);
+        ctx.roundRect(bx, by, blockW, blockH, isHandwriting ? 10 : 18);
         ctx.fill();
         ctx.stroke();
 
-        ctx.fillStyle = '#ffffff';
-        ctx.font = 'bold 26px system-ui, sans-serif';
+        ctx.fillStyle = isHandwriting ? (isCurrent ? '#b91c1c' : '#1e3a8a') : isLightSlide ? (isCurrent ? '#ffffff' : '#0f172a') : '#ffffff';
+        ctx.font = isHandwriting ? 'bold 24px "Comic Sans MS", cursive' : 'bold 25px system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(blocks[i].label.slice(0, 22), bx + blockW / 2, by + 62);
         if (blocks[i].detail) {
-          ctx.fillStyle = '#e2e8f0';
-          ctx.font = '500 20px system-ui, sans-serif';
-          ctx.fillText(blocks[i].detail!.slice(0, 28), bx + blockW / 2, by + 104);
+          ctx.fillStyle = isHandwriting ? '#1e3a8a' : isLightSlide ? (isCurrent ? '#dbeafe' : '#475569') : '#e2e8f0';
+          ctx.font = isHandwriting ? '500 19px "Comic Sans MS", cursive' : '500 20px system-ui, sans-serif';
+          ctx.fillText(blocks[i].detail!.slice(0, 28), bx + blockW / 2, by + 106);
         }
       }
 
       if (blocks[activeIdx]) {
-        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.fillStyle = isHandwriting ? 'rgba(220, 38, 38, 0.08)' : isLightSlide ? '#eff6ff' : 'rgba(0,0,0,0.45)';
+        ctx.strokeStyle = isHandwriting ? '#fca5a5' : isLightSlide ? '#93c5fd' : 'transparent';
+        ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.roundRect(330, 650, 1460, 140, 18);
+        ctx.roundRect(startX, 665, W - startX - 90, 140, 16);
         ctx.fill();
-        ctx.fillStyle = '#fde047';
-        ctx.font = 'bold 24px system-ui, sans-serif';
+        if (isLightSlide) ctx.stroke();
+        ctx.fillStyle = isHandwriting ? '#b91c1c' : isLightSlide ? '#1d4ed8' : '#fde047';
+        ctx.font = isHandwriting ? 'bold 24px "Comic Sans MS", cursive' : 'bold 24px system-ui, sans-serif';
         ctx.textAlign = 'left';
-        ctx.fillText(`Drawing & Explaining Block ${activeIdx + 1}: ${blocks[activeIdx].label}`, 366, 700);
-        ctx.fillStyle = '#f8fafc';
-        ctx.font = '500 24px system-ui, sans-serif';
-        ctx.fillText((blocks[activeIdx].narrationSegment || '').slice(0, 95), 366, 748);
+        ctx.fillText(`Step ${activeIdx + 1}: ${blocks[activeIdx].label}`, startX + 32, 715);
+        ctx.fillStyle = isHandwriting ? '#1e3a8a' : isLightSlide ? '#0f172a' : '#f8fafc';
+        ctx.font = isHandwriting ? '500 23px "Comic Sans MS", cursive' : '500 24px system-ui, sans-serif';
+        ctx.fillText((blocks[activeIdx].narrationSegment || '').slice(0, 95), startX + 32, 762);
       }
 
-      drawClassroomTeacher(ctx, {
-        x: 170,
-        y: 660,
-        isWriting: playing && beatProgress < 0.35,
-        isSpeaking: playing,
-        elapsed: elapsedInScene,
-        pointY: centerY,
-      });
+      if (isHandwriting && playing && beatProgress < 0.75) {
+        drawWritingPen(ctx, startX + activeIdx * (blockW + gap) + blockW * 0.75, centerY + 20, elapsedInScene);
+      }
     } else {
       // 9. NESO-STYLE CLEAN WHITEBOARD OR HANDWRITTEN NOTEBOOK PEN-WRITING
       const groups =
