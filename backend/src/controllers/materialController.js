@@ -5,6 +5,7 @@ const Syllabus = require('../models/Syllabus');
 const Question = require('../models/Question');
 const TopicMastery = require('../models/TopicMastery');
 const Explanation = require('../models/Explanation');
+const StudyPlan = require('../models/StudyPlan');
 const { extractTextFromPdfBuffer } = require('../services/pdfService');
 const { extractTopicsFromMaterial } = require('../services/aiService');
 const { recordStudyActivity, extractTimezoneOffset } = require('../services/streakService');
@@ -162,6 +163,10 @@ async function deleteMaterial(req, res, next) {
           isDemo: { $ne: true },
         }),
         Explanation.deleteMany({ conceptId: { $in: orphanConceptIds } }),
+        StudyPlan.updateMany(
+          { userId: req.user._id },
+          { $pull: { tasks: { conceptId: { $in: orphanConceptIds } } } }
+        ),
       ]);
       deletedConceptsCount = delConcepts.deletedCount || 0;
     } else {
@@ -179,7 +184,13 @@ async function deleteMaterial(req, res, next) {
         });
         if (delSub.deletedCount > 0) {
           deletedSubject = true;
-          await Question.deleteMany({ subjectId: material.subjectId, isDemo: { $ne: true } });
+          await Promise.all([
+            Question.deleteMany({ subjectId: material.subjectId, isDemo: { $ne: true } }),
+            StudyPlan.updateMany(
+              { userId: req.user._id },
+              { $pull: { tasks: { subjectId: material.subjectId } } }
+            ),
+          ]);
         }
       }
     }

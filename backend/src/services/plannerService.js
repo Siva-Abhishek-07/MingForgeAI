@@ -50,9 +50,22 @@ async function generateOrAdaptStudyPlan(userId, adaptationReason = 'Personalized
   const startFromTomorrow = Boolean(options.startFromTomorrow);
 
   const Subject = require('../models/Subject');
+  const Syllabus = require('../models/Syllabus');
   const subjectFilter = user.isDemo ? { $or: [{ userId }, { isDemo: true }] } : { userId };
-  const userSubjects = await Subject.find(subjectFilter).select('_id name').lean();
-  const allowedSubjectIds = userSubjects.map((s) => s._id);
+  const [userSubjects, userMaterials, userSyllabi] = await Promise.all([
+    Subject.find(subjectFilter).select('_id name').lean(),
+    user.isDemo ? Promise.resolve([]) : StudyMaterial.find({ userId }).select('subjectId').lean(),
+    user.isDemo ? Promise.resolve([]) : Syllabus.find({ userId }).select('subjectId').lean(),
+  ]);
+  const activeSubjectSet = user.isDemo
+    ? null
+    : new Set([
+        ...userMaterials.map((m) => String(m.subjectId)),
+        ...userSyllabi.map((s) => String(s.subjectId)),
+      ]);
+  const allowedSubjectIds = userSubjects
+    .filter((s) => !activeSubjectSet || activeSubjectSet.has(String(s._id)))
+    .map((s) => s._id);
 
   const [concepts, masteries, misconceptions, materials, existingPlan] = await Promise.all([
     Concept.find({ subjectId: { $in: allowedSubjectIds } }).populate('subjectId', 'name').lean(),

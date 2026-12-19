@@ -1,4 +1,6 @@
 const StudyPlan = require('../models/StudyPlan');
+const StudyMaterial = require('../models/StudyMaterial');
+const Syllabus = require('../models/Syllabus');
 const { generateOrAdaptStudyPlan, reschedulePlanTask } = require('../services/plannerService');
 const { recordStudyActivity, extractTimezoneOffset } = require('../services/streakService');
 
@@ -20,6 +22,15 @@ async function generatePlan(req, res, next) {
 async function getPlan(req, res, next) {
   try {
     let plan = await StudyPlan.findOne({ userId: req.user._id }).lean();
+    if (!req.user.isDemo && plan && Array.isArray(plan.tasks) && plan.tasks.length > 0) {
+      const [hasMat, hasSyl] = await Promise.all([
+        StudyMaterial.exists({ userId: req.user._id }),
+        Syllabus.exists({ userId: req.user._id }),
+      ]);
+      if (!hasMat && !hasSyl) {
+        plan = await generateOrAdaptStudyPlan(req.user._id, 'Cleared empty workspace schedule');
+      }
+    }
     if (!plan) {
       plan = await generateOrAdaptStudyPlan(req.user._id, 'Initial personalized schedule');
     }
