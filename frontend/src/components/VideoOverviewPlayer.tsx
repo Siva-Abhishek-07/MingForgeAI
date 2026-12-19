@@ -260,6 +260,10 @@ export function VideoOverviewPlayer({
   const [showCaptions, setShowCaptions] = useState(true);
   const [recording, setRecording] = useState(false);
   const [showSourcesDrawer, setShowSourcesDrawer] = useState(false);
+  const [hoverSec, setHoverSec] = useState<number | null>(null);
+  const [hoverPct, setHoverPct] = useState<number>(0);
+  const [isScrubbing, setIsScrubbing] = useState(false);
+  const timelineRef = useRef<HTMLDivElement>(null);
   const [, setAssetsLoadedTick] = useState(0);
 
   const currentScene = scenes[sceneIdx];
@@ -1277,7 +1281,62 @@ export function VideoOverviewPlayer({
     );
   }
 
-  const totalProgress = ((sceneIdx + elapsedInScene / sceneDuration) / Math.max(1, scenes.length)) * 100;
+  const sceneDurations = scenes.map((s) => Math.max(8, s?.duration || 16));
+  const totalDurationSec = Math.max(1, sceneDurations.reduce((a, b) => a + b, 0));
+  const elapsedBeforeCurrent = sceneDurations.slice(0, sceneIdx).reduce((a, b) => a + b, 0);
+  const currentGlobalSec = Math.min(totalDurationSec, elapsedBeforeCurrent + Math.min(sceneDuration, elapsedInScene));
+  const totalProgress = (currentGlobalSec / totalDurationSec) * 100;
+
+  function formatTime(sec: number) {
+    const s = Math.max(0, Math.floor(sec));
+    const m = Math.floor(s / 60);
+    const rem = s % 60;
+    return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+  }
+
+  function getSceneAtGlobalSec(targetSec: number) {
+    const clamped = Math.max(0, Math.min(totalDurationSec - 0.01, targetSec));
+    let acc = 0;
+    for (let i = 0; i < scenes.length; i++) {
+      const dur = sceneDurations[i];
+      if (clamped < acc + dur || i === scenes.length - 1) {
+        return { idx: i, offset: Math.max(0, clamped - acc), dur };
+      }
+      acc += dur;
+    }
+    return { idx: 0, offset: 0, dur: sceneDurations[0] || 16 };
+  }
+
+  function seekToClientX(clientX: number) {
+    const bar = timelineRef.current;
+    if (!bar || scenes.length === 0) return;
+    const rect = bar.getBoundingClientRect();
+    const pct = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+    const targetSec = pct * totalDurationSec;
+    const { idx, offset, dur } = getSceneAtGlobalSec(targetSec);
+    const targetBeats = getSceneBeats(scenes[idx]);
+    const bCount = Math.max(1, targetBeats.length);
+    const exactBeatPos = (offset / Math.max(1, dur)) * bCount;
+    const nextBeatIdx = Math.min(bCount - 1, Math.floor(exactBeatPos));
+    const nextBeatProg = Math.min(1, Math.max(0, exactBeatPos - nextBeatIdx));
+
+    stopSpeech();
+    setSceneIdx(idx);
+    setElapsedInScene(offset);
+    setBeatIdx(nextBeatIdx);
+    setBeatProgress(nextBeatProg);
+  }
+
+  function updateHoverFromClientX(clientX: number) {
+    const bar = timelineRef.current;
+    if (!bar || scenes.length === 0) return;
+    const rect = bar.getBoundingClientRect();
+    const pct = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+    setHoverPct(pct * 100);
+    setHoverSec(pct * totalDurationSec);
+  }
+
+  const hoveredSceneInfo = hoverSec !== null ? getSceneAtGlobalSec(hoverSec) : null;
   const vStatus = video.verificationStatus || 'Not verified';
   const isVerified = vStatus.toLowerCase() === 'textbook verified';
   const isPartial = vStatus.toLowerCase() === 'partially verified';
@@ -1330,11 +1389,71 @@ export function VideoOverviewPlayer({
         )}
       </div>
 
-      <div className="h-1.5 w-full bg-slate-800">
+      {/* Interactive Timeline Scrubber */}
+      <div className="px-4 pt-3 pb-1 space-y-1.5 select-none">
         <div
-          className="h-full bg-gradient-to-r from-orange-500 to-purple-500 transition-all duration-75"
-          style={{ width: `${Math.min(100, totalProgress)}%` }}
-        />
+          ref={timelineRef}
+          role="slider"
+          aria-label="Video timeline"
+          aria-valuemin={0}
+          aria-valuemax={Math.round(totalDurationSec)}
+          aria-valuenow={Math.round(currentGlobalSec)}
+          onPointerDown={(e) => {
+            setIsScrubbing(true);
+            (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+            seekToClientX(e.clientX);
+          }}
+          onPointerMove={(e) => {
+            updateHoverFromClientX(e.clientX);
+            if (isScrubbing) seekToClientX(e.clientX);
+          }}
+          onPointerUp={() => setIsScrubbing(false)}
+          onPointerLeave={() => {
+            setHoverSec(null);
+            setIsScrubbing(false);
+          }}
+          className="relative h-3 w-full rounded-full bg-slate-800 cursor-pointer group flex items-center"
+        >
+          {/* Filled progress */}
+          <div
+            className="h-full rounded-full bg-gradient-to-r from-orange-500 to-purple-500 transition-all duration-75"
+            style={{ width: `${Math.min(100, totalProgress)}%` }}
+          />
+          {/* Scene boundary dividers */}
+          {sceneDurations.slice(0, -1).map((_, idx) => {
+            const leftPct = (sceneDurations.slice(0, idx + 1).reduce((a, b) => a + b, 0) / totalDurationSec) * 100;
+            return (
+              <span
+                key={idx}
+                className="absolute top-0 bottom-0 w-0.5 bg-slate-950/70 pointer-events-none"
+                style={{ left: `${leftPct}%` }}
+              />
+            );
+          })}
+          {/* Scrubber thumb */}
+          <span
+            className="absolute w-4 h-4 rounded-full bg-orange-400 border-2 border-white shadow -translate-x-1/2 group-hover:scale-125 transition-transform pointer-events-none"
+            style={{ left: `${Math.min(100, totalProgress)}%` }}
+          />
+          {/* Hover timestamp & scene preview */}
+          {hoverSec !== null && hoveredSceneInfo && (
+            <div
+              className="absolute -top-9 -translate-x-1/2 px-2 py-1 rounded-md bg-slate-950 border border-slate-700 text-[10px] font-bold text-slate-100 whitespace-nowrap pointer-events-none shadow-lg z-20"
+              style={{ left: `${hoverPct}%` }}
+            >
+              {formatTime(hoverSec)} • Scene {hoveredSceneInfo.idx + 1}:{' '}
+              {(scenes[hoveredSceneInfo.idx]?.sceneTitle || '').slice(0, 26)}
+            </div>
+          )}
+        </div>
+        <div className="flex items-center justify-between text-[11px] font-semibold text-slate-400 tabular-nums">
+          <span>
+            {formatTime(currentGlobalSec)} / {formatTime(totalDurationSec)}
+          </span>
+          <span>
+            Scene {sceneIdx + 1} of {scenes.length}
+          </span>
+        </div>
       </div>
 
       <div className="p-4 flex flex-wrap items-center justify-between gap-3">

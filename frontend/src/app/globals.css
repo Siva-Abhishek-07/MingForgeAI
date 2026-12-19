@@ -217,17 +217,43 @@ html:not(.dark) .text-orange-400 {
 }
 html:not(.dark) .text-purple-200,
 html:not(.dark) .text-purple-300,
-html:not(.dark) .text-purple-400 {
-  color: #7E22CE !important;
+html:not(.dark) .text-purple-400,
+html:not(.dark) .text-violet-200,
+html:not(.dark) .text-violet-300,
+html:not(.dark) .text-violet-400 {
+  color: #6D28D9 !important;
+}
+html:not(.dark) .text-indigo-200,
+html:not(.dark) .text-indigo-300,
+html:not(.dark) .text-indigo-400,
+html:not(.dark) .text-blue-200,
+html:not(.dark) .text-blue-300,
+html:not(.dark) .text-blue-400 {
+  color: #1D4ED8 !important;
 }
 html:not(.dark) .text-emerald-200,
 html:not(.dark) .text-emerald-300,
-html:not(.dark) .text-emerald-400 {
+html:not(.dark) .text-emerald-400,
+html:not(.dark) .text-green-200,
+html:not(.dark) .text-green-300,
+html:not(.dark) .text-green-400,
+html:not(.dark) .text-teal-200,
+html:not(.dark) .text-teal-300,
+html:not(.dark) .text-teal-400 {
   color: #047857 !important;
 }
 html:not(.dark) .text-rose-200,
 html:not(.dark) .text-rose-300,
-html:not(.dark) .text-rose-400 {
+html:not(.dark) .text-rose-400,
+html:not(.dark) .text-red-200,
+html:not(.dark) .text-red-300,
+html:not(.dark) .text-red-400,
+html:not(.dark) .text-pink-200,
+html:not(.dark) .text-pink-300,
+html:not(.dark) .text-pink-400,
+html:not(.dark) .text-fuchsia-200,
+html:not(.dark) .text-fuchsia-300,
+html:not(.dark) .text-fuchsia-400 {
   color: #BE123C !important;
 }
 html:not(.dark) .text-amber-200,
@@ -238,6 +264,7 @@ html:not(.dark) .text-amber-400 {
 html:not(.dark) .text-sky-200,
 html:not(.dark) .text-sky-300,
 html:not(.dark) .text-sky-400,
+html:not(.dark) .text-cyan-200,
 html:not(.dark) .text-cyan-300,
 html:not(.dark) .text-cyan-400 {
   color: #0369A1 !important;
