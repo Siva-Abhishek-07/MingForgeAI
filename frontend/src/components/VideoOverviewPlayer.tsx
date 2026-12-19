@@ -1434,10 +1434,10 @@ export function VideoOverviewPlayer({
         <span className="absolute top-3 right-3 px-2.5 py-1 rounded-md bg-black/70 border border-slate-700 text-[10px] font-bold text-orange-300 flex items-center gap-1 pointer-events-none">
           <Video className="w-3 h-3" /> 1080p 16:9 HD
         </span>
-        {showCaptions && (
+        {showCaptions && activeBeatText && (
           <div
-            style={{ backgroundColor: 'rgba(0, 0, 0, 0.88)', color: '#ffffff' }}
-            className="px-4 py-2.5 border-t border-slate-800 text-center text-xs sm:text-sm font-medium"
+            style={{ backgroundColor: 'rgba(0, 0, 0, 0.82)', color: '#ffffff' }}
+            className="absolute bottom-3 left-1/2 -translate-x-1/2 max-w-[92%] px-4 py-2 rounded-xl border border-white/15 text-center text-xs sm:text-sm font-medium shadow-lg pointer-events-none z-10"
           >
             {activeBeatText}
           </div>
