@@ -8,8 +8,11 @@ function normalizeApiBase(raw?: string): string {
   const candidate = (raw || '').trim();
   const isLocalCandidate = /localhost|127\.0\.0\.1/i.test(candidate);
   const useProd = !isLocalOrLan && (!candidate || isLocalCandidate);
-  const base = (useProd ? PROD_API_URL : candidate || fallback).replace(/\/+$/, '');
-  return base.endsWith('/api') ? base : `${base}/api`;
+  const base = (useProd ? PROD_API_URL : candidate || fallback)
+    .replace(/([^:]\/)\/+/g, '$1')
+    .replace(/\/+$/, '')
+    .replace(/(\/api)+$/i, '');
+  return `${base}/api`;
 }
 
 const API_BASE = normalizeApiBase(process.env.NEXT_PUBLIC_API_URL);
@@ -39,7 +42,9 @@ export async function apiFetch<T = any>(
     headers['X-Timezone-Offset'] = String(-new Date().getTimezoneOffset());
   }
 
-  const res = await fetch(`${API_BASE}${path}`, {
+  const base = normalizeApiBase(process.env.NEXT_PUBLIC_API_URL);
+  const cleanPath = `/${String(path || '').replace(/^\/+/, '')}`;
+  const res = await fetch(`${base}${cleanPath}`, {
     ...options,
     headers,
   });
